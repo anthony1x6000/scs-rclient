@@ -7,6 +7,8 @@ interface RcloneConsoleProps {
   logs: string;
   onClear?: () => void;
   onOpenFolder?: () => void;
+  /** Opens the local text search-and-replace wizard. */
+  onSearchReplace?: () => void;
   /** Live remote selection; exclusion panels remount when it changes. */
   selectedSubdir?: string;
 }
@@ -14,7 +16,7 @@ interface RcloneConsoleProps {
 /** Which inline editor panel is open under the button row (one at a time). */
 type OpenPanel = "exclude" | "excludeSelect" | "whitelist" | "blacklist" | null;
 
-export function RcloneConsole({ logs, onClear, onOpenFolder, selectedSubdir = "" }: RcloneConsoleProps) {
+export function RcloneConsole({ logs, onClear, onOpenFolder, onSearchReplace, selectedSubdir = "" }: RcloneConsoleProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [follow, setFollow] = useState(true);
@@ -106,6 +108,15 @@ export function RcloneConsole({ logs, onClear, onOpenFolder, selectedSubdir = ""
             className="px-2 py-1 border border-white/20 hover:border-white/50 bg-transparent text-white cursor-pointer transition-all duration-150"
           >
             Open folder
+          </button>
+        )}
+        {onSearchReplace && (
+          <button
+            type="button"
+            onClick={onSearchReplace}
+            className="px-2 py-1 border border-white/20 hover:border-white/50 bg-transparent text-white cursor-pointer transition-all duration-150"
+          >
+            Search &amp; replace
           </button>
         )}
         <button

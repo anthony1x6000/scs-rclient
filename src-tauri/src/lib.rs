@@ -3,6 +3,7 @@
 use std::io::Read;
 use tauri::Manager;
 
+mod text_search;
 mod timefmt;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
@@ -42,6 +43,27 @@ fn join_contained(base: &std::path::Path, sub: &str) -> Result<std::path::PathBu
         }
     }
     Ok(base.join(rel))
+}
+
+/// Resolves the local root a text search runs against: the mount directory
+/// plus the selected subdirectory, using the same containment rules as every
+/// other local action.
+fn local_text_root(
+    app: &tauri::AppHandle,
+    subdir: &str,
+    target_subdir: Option<String>,
+) -> Result<std::path::PathBuf, String> {
+    if webdav::has_traversal_segments(subdir) {
+        return Err("Invalid subdirectory: \"..\" segments are not allowed.".to_string());
+    }
+    let mount_dir = get_mount_dir(app.clone(), target_subdir)?;
+    let base = std::path::Path::new(&mount_dir);
+    let trimmed = subdir.trim();
+    if trimmed.is_empty() || trimmed == "." {
+        Ok(base.to_path_buf())
+    } else {
+        join_contained(base, trimmed)
+    }
 }
 
 fn contained_string(base: &std::path::Path, joined: &std::path::Path) -> Result<String, String> {
@@ -651,6 +673,183 @@ async fn read_change_preview(
     .map_err(|e| format!("Task execution error: {}", e))?
 }
 
+/// Literal search over the local working copy's text files. The renderer
+/// passes the same folder scope and exclusions a transfer would use, so the
+/// wizard and the transfer view agree on what is on disk.
+#[tauri::command]
+async fn search_text_files(
+    app: tauri::AppHandle,
+    subdir: String,
+    target_subdir: Option<String>,
+    keyword: String,
+    match_case: bool,
+    exclude_folders: Option<Vec<String>>,
+) -> Result<text_search::TextSearchResponse, String> {
+    let root = local_text_root(&app, &subdir, target_subdir)?;
+    let mut excludes = webdav::normalize_exclude_folders(&exclude_folders.unwrap_or_default());
+    // The mount root also holds the backup tree; editing backups from a search
+    // would be surprising, so keep the wizard off it.
+    if subdir.trim().is_empty() {
+        excludes.push("backups".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        text_search::search_local_text_files(&root, &keyword, match_case, &excludes)
+    })
+    .await
+    .map_err(|e| format!("Task execution error: {e}"))?
+}
+
+/// Reads one text file for the inline selection editor, plus the keyword's
+/// matches so the editor can preselect the right occurrence.
+#[tauri::command]
+async fn read_text_file(
+    app: tauri::AppHandle,
+    subdir: String,
+    rel_path: String,
+    target_subdir: Option<String>,
+    search: Option<String>,
+    match_case: Option<bool>,
+) -> Result<text_search::TextFileContent, String> {
+    let root = local_text_root(&app, &subdir, target_subdir)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        text_search::read_text_file_at(
+            &root,
+            &rel_path,
+            search.as_deref(),
+            match_case.unwrap_or(false),
+        )
+    })
+    .await
+    .map_err(|e| format!("Task execution error: {e}"))?
+}
+
+/// Replaces one occurrence and records the exact before/after bytes in the
+/// backend undo history.
+#[tauri::command]
+async fn replace_text_at(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, text_search::TextEditState>,
+    subdir: String,
+    rel_path: String,
+    target_subdir: Option<String>,
+    search: String,
+    replacement: String,
+    match_case: bool,
+    occurrence: usize,
+) -> Result<text_search::ReplaceOutcome, String> {
+    let root = local_text_root(&app, &subdir, target_subdir)?;
+    let history = state.history.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut history = history
+            .lock()
+            .map_err(|_| "Edit history is unavailable.".to_string())?;
+        let result = text_search::replace_occurrence_in_file(
+            &root,
+            &rel_path,
+            &search,
+            &replacement,
+            match_case,
+            occurrence,
+        )?;
+        let mut outcome = result.outcome;
+        if let Some(edit) = result.edit {
+            history.record(text_search::EditRecord {
+                label: format!("replace in {rel_path}"),
+                files: vec![edit],
+            });
+        }
+        let status = history.status();
+        outcome.can_undo = status.can_undo;
+        outcome.can_redo = status.can_redo;
+        Ok(outcome)
+    })
+    .await
+    .map_err(|e| format!("Task execution error: {e}"))?
+}
+
+/// Replaces every match in the files the search returned and records the whole
+/// batch as one undo step.
+#[tauri::command]
+async fn replace_text_all(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, text_search::TextEditState>,
+    subdir: String,
+    target_subdir: Option<String>,
+    search: String,
+    replacement: String,
+    match_case: bool,
+    paths: Vec<String>,
+) -> Result<text_search::MassReplaceOutcome, String> {
+    let root = local_text_root(&app, &subdir, target_subdir)?;
+    let history = state.history.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut history = history
+            .lock()
+            .map_err(|_| "Edit history is unavailable.".to_string())?;
+        let result =
+            text_search::replace_all_in_files(&root, &paths, &search, &replacement, match_case)?;
+        let mut outcome = result.outcome;
+        if !result.edits.is_empty() {
+            let changed = result.edits.len();
+            history.record(text_search::EditRecord {
+                label: format!("replace all in {changed} file{}", if changed == 1 { "" } else { "s" }),
+                files: result.edits,
+            });
+        }
+        let status = history.status();
+        outcome.can_undo = status.can_undo;
+        outcome.can_redo = status.can_redo;
+        Ok(outcome)
+    })
+    .await
+    .map_err(|e| format!("Task execution error: {e}"))?
+}
+
+#[tauri::command]
+async fn undo_text_edit(
+    state: tauri::State<'_, text_search::TextEditState>,
+) -> Result<text_search::HistoryOutcome, String> {
+    let history = state.history.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut history = history
+            .lock()
+            .map_err(|_| "Edit history is unavailable.".to_string())?;
+        history
+            .undo()?
+            .ok_or_else(|| "Nothing to undo.".to_string())
+    })
+    .await
+    .map_err(|e| format!("Task execution error: {e}"))?
+}
+
+#[tauri::command]
+async fn redo_text_edit(
+    state: tauri::State<'_, text_search::TextEditState>,
+) -> Result<text_search::HistoryOutcome, String> {
+    let history = state.history.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut history = history
+            .lock()
+            .map_err(|_| "Edit history is unavailable.".to_string())?;
+        history
+            .redo()?
+            .ok_or_else(|| "Nothing to redo.".to_string())
+    })
+    .await
+    .map_err(|e| format!("Task execution error: {e}"))?
+}
+
+#[tauri::command]
+fn text_edit_history_status(
+    state: tauri::State<'_, text_search::TextEditState>,
+) -> Result<text_search::HistoryStatus, String> {
+    let history = state
+        .history
+        .lock()
+        .map_err(|_| "Edit history is unavailable.".to_string())?;
+    Ok(history.status())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "linux")]
@@ -664,6 +863,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(WebdavState { cancel_flag })
+        .manage(text_search::TextEditState::default())
         .plugin(tauri_plugin_store::Builder::default().build())
         .setup(|app| {
             // Ensure ~/Documents/scs-rclient exists on startup
@@ -710,7 +910,14 @@ pub fn run() {
             list_remote_folders,
             review_changes,
             read_change_preview,
-            clear_webdav_cache
+            clear_webdav_cache,
+            search_text_files,
+            read_text_file,
+            replace_text_at,
+            replace_text_all,
+            undo_text_edit,
+            redo_text_edit,
+            text_edit_history_status
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
