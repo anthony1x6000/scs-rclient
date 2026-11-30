@@ -20,12 +20,27 @@ name: Dependabot Upkeep
 # cheap and are what unblock a PR today; re-running a failed workflow costs a
 # full CI pass, so that happens only on the Wednesday run after the weekly
 # Dependabot schedule. A manual dispatch does everything.
+#
+# It also runs whenever main moves, and when a Dependabot PR opens or syncs:
+# main requires branches to be up to date, so the merge that lands one PR
+# makes every other open Dependabot PR stale, and auto-merge then waits
+# forever instead of merging a passing PR. Refreshing on the push that made
+# them stale (and right after a new PR opens) keeps that window to minutes
+# instead of leaving it for the next daily sweep.
 on:
   schedule:
-    # Daily, so a stale branch is refreshed the same day it goes stale.
+    # Daily safety net, so a stale branch is refreshed the same day it goes
+    # stale even if no push arrives.
     # Wednesday is the retry day inside the job: it comes after the weekly
     # npm/actions (Monday) and cargo (Tuesday) PRs have had one CI pass.
     - cron: '0 6 * * *'
+  push:
+    branches:
+      - main
+  # pull_request_target, not pull_request: the job needs a write token and
+  # never checks out the PR branch, so no PR content reaches a shell.
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -41,6 +56,11 @@ concurrency:
 jobs:
   upkeep:
     name: Rebase, retry, and merge Dependabot PRs
+    # The PR trigger exists only for Dependabot; a normal PR cannot need a
+    # Dependabot refresh, and the sweep would just be noise.
+    if: >-
+      github.event_name != 'pull_request_target' ||
+      github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-slim
     timeout-minutes: 20
     env:
@@ -67,8 +87,9 @@ jobs:
             >/dev/null 2>&1 || true
 
           prs=$(gh pr list --repo "$REPO" --state open --limit 100 \
-            --json number,headRefName,isDraft,mergeStateStatus,labels \
+            --json number,headRefName,author,isDraft,mergeStateStatus,labels \
             --jq '.[]
+                  | select(.author.login == "dependabot[bot]")
                   | select(.headRefName | startswith("dependabot/"))
                   | select(.isDraft | not)
                   | select([.labels[].name] | index("dependabot-hold") | not)
@@ -78,6 +99,29 @@ jobs:
             echo "no open Dependabot PRs; nothing to do."
             exit 0
           fi
+
+          # Refresh requests go through Dependabot so the refresh commit keeps
+          # its authorship: a commit pushed with this workflow's token strands
+          # its own checks in action_required. Main pushes call this sweep, so
+          # debounce the comment: a burst of merges must not post the same
+          # request repeatedly while Dependabot is still working on it.
+          request_rebase() {
+            local pr=$1 last age
+            last=$(gh pr view "$pr" --repo "$REPO" --json comments \
+              --jq '[.comments[]
+                    | select(.author.login == "github-actions[bot]")
+                    | select(.body | contains("@dependabot rebase"))]
+                   | last | .createdAt // empty' 2>/dev/null || true)
+            if [ -n "$last" ] && [ "$last" != "null" ]; then
+              age=$(( $(date -u +%s) - $(date -u -d "$last" +%s) ))
+              if [ "$age" -lt 1800 ]; then
+                echo "  rebase requested $age s ago; waiting for Dependabot."
+                return 0
+              fi
+            fi
+            gh pr comment "$pr" --repo "$REPO" --body "@dependabot rebase" >/dev/null \
+              || echo "  could not comment on the PR."
+          }
 
           while IFS=$'\t' read -r pr merge_state; do
             [ -n "$pr" ] || continue
@@ -106,16 +150,14 @@ jobs:
 
             if [ "$merge_state" = "DIRTY" ]; then
               echo "conflicts with main; asking Dependabot to rebase."
-              gh pr comment "$pr" --repo "$REPO" --body "@dependabot rebase" >/dev/null \
-                || echo "  could not comment on the PR."
+              request_rebase "$pr"
             elif [ "$relation" != "ahead" ] && [ "$relation" != "identical" ]; then
               # Dependabot has to make the refresh commit. A merge commit pushed
               # with this workflow's token is authored by github-actions[bot],
               # and GitHub parks the workflow runs for that commit in
               # action_required, waiting for a human who is not there.
               echo "branch is $relation against $base; asking Dependabot to rebase."
-              gh pr comment "$pr" --repo "$REPO" --body "@dependabot rebase" >/dev/null \
-                || echo "  could not comment on the PR."
+              request_rebase "$pr"
             elif [ "$pending" -gt 0 ]; then
               echo "$pending check(s) still running; leaving it alone."
             elif [ "$failed" -gt 0 ]; then
@@ -153,10 +195,9 @@ jobs:
               echo "checks are green; merging."
               if gh pr merge "$pr" --repo "$REPO" --squash >/dev/null 2>&1; then
                 gh pr edit "$pr" --repo "$REPO" --remove-label dependabot-retry >/dev/null 2>&1 || true
-              elif ! gh pr comment "$pr" --repo "$REPO" --body "@dependabot rebase" >/dev/null 2>&1; then
-                echo "  merge refused and the rebase request failed; the next run retries."
               else
-                echo "  merge refused; asked Dependabot to rebase so the checks re-run."
+                echo "  merge refused; refreshing the branch so the checks re-run."
+                request_rebase "$pr"
               fi
             else
               echo "no checks reported yet; leaving it alone."
