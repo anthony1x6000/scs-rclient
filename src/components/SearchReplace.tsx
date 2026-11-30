@@ -48,8 +48,6 @@ interface StackEntry extends SearchSeed {
 interface EditorState {
   path: string;
   content: string;
-  matches: TextMatch[];
-  matchIndex: number;
   start: number;
   end: number;
 }
@@ -355,8 +353,6 @@ function SearchReplacePanel({
       setEditor({
         path: file.path,
         content: file.content,
-        matches: file.matches,
-        matchIndex: current.matchIndex,
         start: match.start,
         end: match.end,
       });
@@ -469,12 +465,12 @@ function SearchReplacePanel({
 
       if (ctrl && !alt && key === "z" && !event.shiftKey) {
         event.preventDefault();
-        void applyHistory("undo");
+        if (history.canUndo) void applyHistory("undo");
         return;
       }
       if (ctrl && !alt && (key === "y" || (key === "z" && event.shiftKey))) {
         event.preventDefault();
-        void applyHistory("redo");
+        if (history.canRedo) void applyHistory("redo");
         return;
       }
       if (event.key === "Escape") {
@@ -548,6 +544,8 @@ function SearchReplacePanel({
     confirmMassReplace,
     editor,
     editorSelection,
+    history.canRedo,
+    history.canUndo,
     keyword,
     newSearchFromSelection,
     onClose,
