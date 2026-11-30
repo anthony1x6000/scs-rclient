@@ -92,7 +92,11 @@ pub struct TextFileContent {
     pub content: String,
     pub size: u64,
     pub mtime: Option<u64>,
-    pub matches: Vec<TextMatch>,
+    /// The occurrence the editor asked for. One match is enough to place the
+    /// preselection, and returning the whole list would rebuild every context
+    /// string for a file that can hold thousands of matches.
+    #[serde(rename = "match")]
+    pub selected: Option<TextMatch>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -211,6 +215,19 @@ pub fn decode_text(bytes: &[u8]) -> Option<String> {
     String::from_utf8(bytes.to_vec()).ok()
 }
 
+/// Opens a file for reading without following a symlink at the final path, so
+/// the check before the open cannot be defeated by swapping the name.
+fn open_no_follow(path: &Path) -> std::io::Result<fs::File> {
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    options.open(path)
+}
+
 pub fn read_text_path(path: &Path) -> Result<TextRead, String> {
     let meta = fs::symlink_metadata(path)
         .map_err(|e| format!("Could not inspect {}: {e}", path.display()))?;
@@ -222,7 +239,7 @@ pub fn read_text_path(path: &Path) -> Result<TextRead, String> {
     }
     // Read through a cap as well: the metadata check above races a file that
     // grows between stat and read.
-    let mut file = fs::File::open(path)
+    let mut file = open_no_follow(path)
         .map_err(|e| format!("Could not read {}: {e}", path.display()))?;
     let mut bytes = Vec::new();
     file.take(MAX_TEXT_FILE_BYTES + 1)
@@ -403,34 +420,96 @@ fn clip_after(text: &str, max_units: usize) -> (String, bool) {
 
 /// Finds every literal match and the single-line context the wizard renders.
 pub fn search_text(text: &str, needle: &str, match_case: bool) -> Vec<TextMatch> {
-    let byte_spans = find_match_byte_spans(text, needle, match_case);
+    search_text_limited(text, needle, match_case, usize::MAX).0
+}
+
+/// Like [`search_text`], but stops after `limit` matches and reports whether
+/// the file had more. The whole-response cap is applied here so one huge file
+/// cannot build an unbounded list of context strings before being truncated.
+pub fn search_text_limited(
+    text: &str,
+    needle: &str,
+    match_case: bool,
+    limit: usize,
+) -> (Vec<TextMatch>, bool) {
+    let mut byte_spans = find_match_byte_spans(text, needle, match_case);
     if byte_spans.is_empty() {
-        return Vec::new();
+        return (Vec::new(), false);
+    }
+    let truncated = byte_spans.len() > limit;
+    byte_spans.truncate(limit);
+    if byte_spans.is_empty() {
+        return (Vec::new(), true);
     }
     let utf16 = utf16_spans(text, &byte_spans);
     let (line_starts, line_utf16_starts) = line_metrics(text);
     let mut out = Vec::with_capacity(byte_spans.len());
     for (&(start, end), &(utf16_start, utf16_end)) in byte_spans.iter().zip(utf16.iter()) {
-        let line_index = line_starts
-            .partition_point(|&line_start| line_start <= start)
-            .saturating_sub(1);
-        let line_start = line_starts[line_index];
-        let before_source = &text[line_start..start];
-        let (before, clipped_before) = clip_left(before_source, CONTEXT_UTF16_UNITS);
-        let (after, clipped_after) = clip_after(&text[end..], CONTEXT_UTF16_UNITS);
-        out.push(TextMatch {
-            line: line_index + 1,
-            column: utf16_start - line_utf16_starts[line_index] + 1,
-            start: utf16_start,
-            end: utf16_end,
-            before,
-            matched: text[start..end].to_string(),
-            after,
-            clipped_before,
-            clipped_after,
-        });
+        out.push(build_match(
+            text,
+            &line_starts,
+            &line_utf16_starts,
+            start,
+            end,
+            utf16_start,
+            utf16_end,
+        ));
     }
-    out
+    (out, truncated)
+}
+
+/// The match at `occurrence` in file order, building context for that one
+/// match only. The editor needs a single preselection; returning the whole
+/// list would duplicate the work the search response already capped.
+pub fn nth_match(
+    text: &str,
+    needle: &str,
+    match_case: bool,
+    occurrence: usize,
+) -> Option<TextMatch> {
+    let spans = find_match_byte_spans(text, needle, match_case);
+    let &(start, end) = spans.get(occurrence)?;
+    let utf16_start = text[..start].encode_utf16().count();
+    let utf16_end = utf16_start + text[start..end].encode_utf16().count();
+    let (line_starts, line_utf16_starts) = line_metrics(text);
+    Some(build_match(
+        text,
+        &line_starts,
+        &line_utf16_starts,
+        start,
+        end,
+        utf16_start,
+        utf16_end,
+    ))
+}
+
+fn build_match(
+    text: &str,
+    line_starts: &[usize],
+    line_utf16_starts: &[usize],
+    start: usize,
+    end: usize,
+    utf16_start: usize,
+    utf16_end: usize,
+) -> TextMatch {
+    let line_index = line_starts
+        .partition_point(|&line_start| line_start <= start)
+        .saturating_sub(1);
+    let line_start = line_starts[line_index];
+    let before_source = &text[line_start..start];
+    let (before, clipped_before) = clip_left(before_source, CONTEXT_UTF16_UNITS);
+    let (after, clipped_after) = clip_after(&text[end..], CONTEXT_UTF16_UNITS);
+    TextMatch {
+        line: line_index + 1,
+        column: utf16_start - line_utf16_starts[line_index] + 1,
+        start: utf16_start,
+        end: utf16_end,
+        before,
+        matched: text[start..end].to_string(),
+        after,
+        clipped_before,
+        clipped_after,
+    }
 }
 
 /// Replaces exactly one match; `None` means the occurrence disappeared since
@@ -515,6 +594,10 @@ pub fn search_local_text_files(
             skipped_large += 1;
             continue;
         }
+        if total_matches >= MAX_TOTAL_MATCHES {
+            truncated = true;
+            break;
+        }
         let text = match read_text_path(&path) {
             Ok(TextRead::Text(text)) => text,
             Ok(TextRead::Binary) => {
@@ -530,18 +613,11 @@ pub fn search_local_text_files(
             Err(_) => continue,
         };
         scanned_files += 1;
-        let mut matches = search_text(&text, keyword, match_case);
+        let remaining = MAX_TOTAL_MATCHES - total_matches;
+        let (matches, file_truncated) =
+            search_text_limited(&text, keyword, match_case, remaining);
         if matches.is_empty() {
             continue;
-        }
-        if total_matches >= MAX_TOTAL_MATCHES {
-            truncated = true;
-            break;
-        }
-        let remaining = MAX_TOTAL_MATCHES - total_matches;
-        if matches.len() > remaining {
-            matches.truncate(remaining);
-            truncated = true;
         }
         total_matches += matches.len();
         files.push(TextFileMatches {
@@ -550,7 +626,8 @@ pub fn search_local_text_files(
             mtime,
             matches,
         });
-        if truncated {
+        if file_truncated {
+            truncated = true;
             break;
         }
     }
@@ -568,17 +645,14 @@ pub fn search_local_text_files(
 pub fn read_text_file_at(
     root: &Path,
     rel_path: &str,
-    search: Option<&str>,
+    search: &str,
     match_case: bool,
+    occurrence: usize,
 ) -> Result<TextFileContent, String> {
     if !is_text_extension(rel_path) || !webdav::is_safe_relative_path(rel_path) {
         return Err("Invalid file path.".to_string());
     }
-    if let Some(needle) = search {
-        if !needle.is_empty() {
-            validate_search(needle)?;
-        }
-    }
+    validate_search(search)?;
     let path = webdav::safe_join_path(root, rel_path)?;
     let meta = fs::symlink_metadata(&path)
         .map_err(|e| format!("Could not inspect {rel_path}: {e}"))?;
@@ -601,16 +675,14 @@ pub fn read_text_file_at(
             ))
         }
     };
-    let matches = search
-        .filter(|needle| !needle.is_empty())
-        .map(|needle| search_text(&text, needle, match_case))
-        .unwrap_or_default();
+    let selected = nth_match(&text, search, match_case, occurrence)
+        .ok_or_else(|| "That match no longer exists. Search again.".to_string())?;
     Ok(TextFileContent {
         path: rel_path.to_string(),
         content: text,
         size: meta.len(),
         mtime: webdav::get_metadata_mtime(&meta),
-        matches,
+        selected: Some(selected),
     })
 }
 
@@ -871,10 +943,15 @@ fn apply_expected(root: &Path, rel_path: &str, expected: &str, replacement: &str
             "{rel_path} changed on disk since this edit. Refresh before undoing."
         ));
     }
-    let bytes = fs::read(&path).map_err(|e| format!("Could not read {rel_path}: {e}"))?;
-    let current = String::from_utf8(bytes)
-        .map_err(|_| format!("{rel_path} is no longer UTF-8 text."))?;
-    if current != expected {
+    // Read through the handle that was opened without following a symlink,
+    // and compare bytes directly: a same-length rewrite is still caught.
+    let mut bytes = Vec::with_capacity(expected.len());
+    open_no_follow(&path)
+        .map_err(|e| format!("Could not read {rel_path}: {e}"))?
+        .take(expected.len() as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("Could not read {rel_path}: {e}"))?;
+    if bytes != expected.as_bytes() {
         return Err(format!(
             "{rel_path} changed on disk since this edit. Refresh before undoing."
         ));
@@ -883,7 +960,8 @@ fn apply_expected(root: &Path, rel_path: &str, expected: &str, replacement: &str
 }
 
 /// Writes through a unique sibling temp file and renames over the target, so a
-/// failed write never truncates the only copy. Owner mode bits are preserved.
+/// failed write never truncates the only copy. The file's permission bits
+/// are preserved.
 fn write_text_atomic(path: &Path, content: &str) -> Result<(), String> {
     let parent = path
         .parent()
@@ -943,13 +1021,13 @@ fn write_text_atomic(path: &Path, content: &str) -> Result<(), String> {
                 {
                     use std::os::unix::fs::PermissionsExt;
                     // Handle-based, so a path swapped onto the temp after
-                    // creation cannot redirect the chmod. Only owner bits are
-                    // kept: the rename swaps the inode, so group/other bits
-                    // would be granted to whatever the new group happens to be.
+                    // creation cannot redirect the chmod. Preserve the whole
+                    // permission triplet: an edit must not silently drop group
+                    // or other access the file had before.
                     if let Ok(prior) = fs::symlink_metadata(path) {
                         if prior.is_file() {
                             let mode =
-                                fs::Permissions::from_mode(prior.permissions().mode() & 0o700);
+                                fs::Permissions::from_mode(prior.permissions().mode() & 0o777);
                             if let Err(error) = file.set_permissions(mode) {
                                 drop(file);
                                 let _ = fs::remove_file(&candidate);
@@ -1089,6 +1167,57 @@ mod tests {
     }
 
     #[test]
+    fn limited_search_reports_truncation_without_building_the_rest() {
+        let text = "a".repeat(MAX_TOTAL_MATCHES + 10);
+        let (matches, truncated) =
+            search_text_limited(&text, "a", true, MAX_TOTAL_MATCHES);
+        assert_eq!(matches.len(), MAX_TOTAL_MATCHES);
+        assert!(truncated);
+        assert_eq!(matches.last().map(|m| m.start), Some(MAX_TOTAL_MATCHES - 1));
+
+        let (all, truncated) = search_text_limited(&text, "a", true, usize::MAX);
+        assert_eq!(all.len(), MAX_TOTAL_MATCHES + 10);
+        assert!(!truncated);
+    }
+
+    #[test]
+    fn nth_match_returns_only_the_requested_occurrence() {
+        let text = "one two one";
+        let first = nth_match(text, "one", true, 0).unwrap();
+        assert_eq!((first.start, first.column), (0, 1));
+        let second = nth_match(text, "one", true, 1).unwrap();
+        assert_eq!((second.start, second.column), (8, 9));
+        assert!(nth_match(text, "one", true, 2).is_none());
+    }
+
+    #[test]
+    fn read_text_file_returns_the_requested_match_only() {
+        let root = temp_root("read-match");
+        write_file(&root, "file.txt", "one two one");
+        let content = read_text_file_at(&root, "file.txt", "one", true, 1).unwrap();
+        let selected = content.selected.unwrap();
+        assert_eq!(selected.start, 8);
+        assert_eq!(selected.matched, "one");
+        let error = read_text_file_at(&root, "file.txt", "one", true, 2).unwrap_err();
+        assert!(error.contains("no longer exists"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn replace_preserves_the_file_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = temp_root("mode");
+        write_file(&root, "file.txt", "one");
+        let path = root.join("file.txt");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+        replace_occurrence_in_file(&root, "file.txt", "one", "ONE", true, 0, "one").unwrap();
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o640);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn empty_keyword_is_rejected() {
         let root = temp_root("empty-keyword");
         let error = search_local_text_files(&root, "", false, &[]).unwrap_err();
@@ -1111,6 +1240,19 @@ mod tests {
         assert_eq!(response.files.len(), 2);
         assert_eq!(response.files[0].path, "a.html");
         assert_eq!(response.files[1].path, "nested/b.txt");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn search_stops_at_the_total_match_cap() {
+        let root = temp_root("total-cap");
+        write_file(&root, "many.txt", &"a".repeat(MAX_TOTAL_MATCHES + 10));
+
+        let response = search_local_text_files(&root, "a", true, &[]).unwrap();
+        assert_eq!(response.total_matches, MAX_TOTAL_MATCHES);
+        assert_eq!(response.files.len(), 1);
+        assert_eq!(response.files[0].matches.len(), MAX_TOTAL_MATCHES);
+        assert!(response.truncated);
         let _ = fs::remove_dir_all(root);
     }
 

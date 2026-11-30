@@ -700,25 +700,21 @@ async fn search_text_files(
     .map_err(|e| format!("Task execution error: {e}"))?
 }
 
-/// Reads one text file for the inline selection editor, plus the keyword's
-/// matches so the editor can preselect the right occurrence.
+/// Reads one text file for the inline selection editor and locates the
+/// occurrence that match will preselect.
 #[tauri::command]
 async fn read_text_file(
     app: tauri::AppHandle,
     subdir: String,
     rel_path: String,
     target_subdir: Option<String>,
-    search: Option<String>,
-    match_case: Option<bool>,
+    search: String,
+    match_case: bool,
+    occurrence: usize,
 ) -> Result<text_search::TextFileContent, String> {
     let root = local_text_root(&app, &subdir, target_subdir)?;
     tauri::async_runtime::spawn_blocking(move || {
-        text_search::read_text_file_at(
-            &root,
-            &rel_path,
-            search.as_deref(),
-            match_case.unwrap_or(false),
-        )
+        text_search::read_text_file_at(&root, &rel_path, &search, match_case, occurrence)
     })
     .await
     .map_err(|e| format!("Task execution error: {e}"))?

@@ -38,7 +38,8 @@ export interface TextFileContent {
   content: string;
   size: number;
   mtime: number | null;
-  matches: TextMatch[];
+  /** The occurrence the editor should preselect. */
+  match: TextMatch | null;
 }
 
 export interface ReplaceOutcome {

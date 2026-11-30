@@ -7,7 +7,7 @@
 - **Match-at-a-Time Wizard**: The keyword box has Ignore case / Match case buttons. Results show the file path, line/column, and a highlighted context line; the replacement box is prefilled with the keyword, selected, and focused.
 - **Shortcuts**: Enter replaces the current occurrence and advances, Alt+S skips, Alt+B goes back, Alt+E opens the full file with the match preselected so a larger sentence can be selected, Alt+M opens a stacked search window seeded with the selection, and Alt+Enter mass-replaces every match after a count confirmation.
 - **Undo/Redo**: Every single replace and every mass replace is recorded in backend history; Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z) restore the exact before/after bytes, and an edit refuses to undo over a file that changed on disk.
-- **Safe Writes**: Replaces go through a unique sibling temp file and an atomic rename, preserve owner mode bits, and never follow a symlink. All paths are revalidated with the existing containment helpers.
+- **Safe Writes**: Replaces go through a unique sibling temp file and an atomic rename that preserves the file's permission bits; reads open with `O_NOFOLLOW` so a symlink swapped in after the check cannot redirect them. All paths are revalidated with the existing containment helpers.
 - **Tests**: Rust unit tests cover matching (including UTF-16 offsets and case folding), context clipping, CRLF preservation, walking/skipping, single and mass replace, and undo/redo refusal on external edits. Vitest covers flattening, navigation clamping, selection extraction, and result-set updates.
 
 ## Review Changes: Upload Perspective

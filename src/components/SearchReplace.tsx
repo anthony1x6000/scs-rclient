@@ -154,7 +154,7 @@ function SearchReplacePanel({
   const current = matches[activeIndex] ?? null;
 
   const runSearch = useCallback(
-    async (term: string, options?: { keepStatus?: string }) => {
+    async (term: string, options?: { keepStatus?: string; focusIndex?: number }) => {
       if (!term) {
         setError("Enter a keyword to search for.");
         return;
@@ -180,7 +180,7 @@ function SearchReplacePanel({
         });
         if (searchRun.current !== run) return;
         setResults(response);
-        setActiveIndex(0);
+        setActiveIndex(clampIndex(options?.focusIndex ?? 0, response.totalMatches));
         if (!replacementTouched) setReplacement(term);
         if (options?.keepStatus !== undefined) setStatus(options.keepStatus);
         requestAnimationFrame(() => {
@@ -234,6 +234,7 @@ function SearchReplacePanel({
     async (action: "undo" | "redo") => {
       if (busy) return;
       // The editor holds a snapshot; undo/redo can change that file underneath it.
+      const focusIndex = activeIndex;
       setEditor(null);
       setConfirmMass(false);
       setBusy(true);
@@ -250,14 +251,14 @@ function SearchReplacePanel({
         });
         const label = `${action === "undo" ? "Undid" : "Redid"} ${outcome.label}.`;
         setStatus(label);
-        await runSearch(keyword, { keepStatus: label });
+        await runSearch(keyword, { keepStatus: label, focusIndex });
       } catch (caught) {
         setError(errorMessage(caught));
       } finally {
         setBusy(false);
       }
     },
-    [busy, keyword, runSearch],
+    [activeIndex, busy, keyword, runSearch],
   );
 
   const replaceCurrent = useCallback(async () => {
@@ -344,8 +345,9 @@ function SearchReplacePanel({
         relPath: current.path,
         search: keyword,
         matchCase,
+        occurrence: current.matchIndex,
       });
-      const match = file.matches[current.matchIndex] ?? file.matches[0];
+      const match = file.match;
       if (!match) {
         setError("That match no longer exists. Search again.");
         return;
@@ -432,10 +434,13 @@ function SearchReplacePanel({
         canUndo: outcome.canUndo,
         canRedo: outcome.canRedo,
       }));
-      const label = `Replaced ${plural(outcome.totalReplaced, "match", "matches")} in ${plural(
-        outcome.changedFiles,
-        "file",
-      )}.`;
+      const label =
+        outcome.totalReplaced === 0
+          ? "No files changed."
+          : `Replaced ${plural(outcome.totalReplaced, "match", "matches")} in ${plural(
+              outcome.changedFiles,
+              "file",
+            )}.`;
       setStatus(label);
       await runSearch(keyword, { keepStatus: label });
     } catch (caught) {
@@ -462,15 +467,29 @@ function SearchReplacePanel({
       const alt = event.altKey;
       const key = event.key.toLowerCase();
       const code = event.code;
+      // Enter on a focused button should press that button, not trigger the
+      // dialog-wide replace shortcut. Text inputs and the editor are excluded
+      // so the shortcut still fires from the replacement box.
+      const target = event.target;
+      const onControl =
+        target instanceof HTMLElement &&
+        target.closest("button, a, input[type='checkbox'], input[type='radio']") !== null;
+      // File history is only reachable from the results/editor views; elsewhere
+      // Ctrl+Z belongs to the focused input's own undo stack.
+      const editView = results !== null || editor !== null;
 
       if (ctrl && !alt && key === "z" && !event.shiftKey) {
-        event.preventDefault();
-        if (history.canUndo) void applyHistory("undo");
+        if (editView && history.canUndo) {
+          event.preventDefault();
+          void applyHistory("undo");
+        }
         return;
       }
       if (ctrl && !alt && (key === "y" || (key === "z" && event.shiftKey))) {
-        event.preventDefault();
-        if (history.canRedo) void applyHistory("redo");
+        if (editView && history.canRedo) {
+          event.preventDefault();
+          void applyHistory("redo");
+        }
         return;
       }
       if (event.key === "Escape") {
@@ -482,14 +501,14 @@ function SearchReplacePanel({
         return;
       }
       if (confirmMass) {
-        if (event.key === "Enter" && !alt && !ctrl) {
+        if (event.key === "Enter" && !alt && !ctrl && !onControl) {
           event.preventDefault();
           void confirmMassReplace();
         }
         return;
       }
       if (editor) {
-        if (event.key === "Enter" && !alt && !ctrl) {
+        if (event.key === "Enter" && !alt && !ctrl && !onControl) {
           event.preventDefault();
           useSelection(editorSelection());
           return;
@@ -530,7 +549,7 @@ function SearchReplacePanel({
           return;
         }
       }
-      if (!alt && !ctrl && event.key === "Enter") {
+      if (!alt && !ctrl && event.key === "Enter" && !onControl) {
         event.preventDefault();
         if (results) void replaceCurrent();
         else void runSearch(keyword);
