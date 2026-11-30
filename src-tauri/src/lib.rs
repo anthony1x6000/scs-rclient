@@ -689,7 +689,8 @@ async fn search_text_files(
     let mut excludes = webdav::normalize_exclude_folders(&exclude_folders.unwrap_or_default());
     // The mount root also holds the backup tree; editing backups from a search
     // would be surprising, so keep the wizard off it.
-    if subdir.trim().is_empty() {
+    let trimmed = subdir.trim();
+    if trimmed.is_empty() || trimmed == "." {
         excludes.push("backups".to_string());
     }
     tauri::async_runtime::spawn_blocking(move || {

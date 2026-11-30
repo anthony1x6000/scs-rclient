@@ -235,6 +235,9 @@ function SearchReplacePanel({
   const applyHistory = useCallback(
     async (action: "undo" | "redo") => {
       if (busy) return;
+      // The editor holds a snapshot; undo/redo can change that file underneath it.
+      setEditor(null);
+      setConfirmMass(false);
       setBusy(true);
       setError(null);
       try {
@@ -400,10 +403,14 @@ function SearchReplacePanel({
       }
       onOpenFromSelection({
         keyword: term,
-        replacement: replacement || term,
+        // A default replacement (still equal to the old keyword) should follow
+        // the new search term; only a replacement the user actually typed is
+        // carried into the stacked window.
+        replacement:
+          replacementTouched && replacement !== keyword ? replacement : term,
       });
     },
-    [onOpenFromSelection, replacement],
+    [keyword, onOpenFromSelection, replacement, replacementTouched],
   );
 
   const newSearchFromSelection = useCallback(() => {

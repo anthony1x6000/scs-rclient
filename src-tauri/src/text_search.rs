@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -220,7 +220,17 @@ pub fn read_text_path(path: &Path) -> Result<TextRead, String> {
     if meta.len() > MAX_TEXT_FILE_BYTES {
         return Ok(TextRead::TooLarge);
     }
-    let bytes = fs::read(path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+    // Read through a cap as well: the metadata check above races a file that
+    // grows between stat and read.
+    let mut file = fs::File::open(path)
+        .map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+    let mut bytes = Vec::new();
+    file.take(MAX_TEXT_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+    if bytes.len() as u64 > MAX_TEXT_FILE_BYTES {
+        return Ok(TextRead::TooLarge);
+    }
     Ok(match decode_text(&bytes) {
         Some(text) => TextRead::Text(text),
         None => TextRead::Binary,
@@ -1087,6 +1097,22 @@ mod tests {
         assert_eq!(response.files.len(), 2);
         assert_eq!(response.files[0].path, "a.html");
         assert_eq!(response.files[1].path, "nested/b.txt");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn search_skips_oversized_text_files() {
+        let root = temp_root("oversized");
+        fs::write(
+            root.join("big.txt"),
+            vec![b'a'; MAX_TEXT_FILE_BYTES as usize + 1],
+        )
+        .unwrap();
+
+        let response = search_local_text_files(&root, "a", true, &[]).unwrap();
+        assert_eq!(response.skipped_large, 1);
+        assert_eq!(response.scanned_files, 0);
+        assert_eq!(response.total_matches, 0);
         let _ = fs::remove_dir_all(root);
     }
 
