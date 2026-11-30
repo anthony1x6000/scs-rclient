@@ -414,7 +414,7 @@ function SearchReplacePanel({
   }, [current, editor, editorSelection, openFromSelection]);
 
   const confirmMassReplace = useCallback(async () => {
-    if (!results || busy) return;
+    if (!results || results.truncated || busy) return;
     setBusy(true);
     setError(null);
     setConfirmMass(false);
@@ -524,7 +524,9 @@ function SearchReplacePanel({
         }
         if (event.key === "Enter") {
           event.preventDefault();
-          if (results && results.totalMatches > 0) setConfirmMass(true);
+          if (results && results.totalMatches > 0 && !results.truncated) {
+            setConfirmMass(true);
+          }
           return;
         }
       }
@@ -630,7 +632,7 @@ function SearchReplacePanel({
             keys: "Alt+Enter",
             label: "Replace all",
             onActivate: () => setConfirmMass(true),
-            disabled: results.totalMatches === 0 || busy,
+            disabled: results.totalMatches === 0 || results.truncated || busy,
           },
           {
             keys: "Ctrl+Z",
@@ -693,6 +695,7 @@ function SearchReplacePanel({
 
         {editor ? (
           <EditorView
+            key={`${editor.path}:${editor.start}:${editor.end}`}
             editor={editor}
             textareaRef={editorRef}
             onUse={useSelection}
@@ -918,6 +921,12 @@ function ResultsView({
   canUndo,
   canRedo,
 }: ResultsViewProps) {
+  const confirmRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (confirmMass) confirmRef.current?.scrollIntoView({ block: "nearest" });
+  }, [confirmMass]);
+
   return (
     <section className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 items-start justify-between gap-2 border-b border-white/10 px-3 py-2">
@@ -955,7 +964,7 @@ function ResultsView({
       <div className="scs-scrollbar min-h-0 flex-1 overflow-auto p-3">
         {results.truncated && (
           <p className="mb-2 border border-amber-400/30 bg-amber-400/10 px-2 py-1 text-[10px] text-amber-200">
-            Search hit its size cap; replace all only covers the matches shown.
+            Search hit its size cap; replace all is disabled. Replace matches individually or narrow the search.
           </p>
         )}
 
@@ -1004,7 +1013,7 @@ function ResultsView({
           </ActionButton>
           <ActionButton
             onClick={onReplaceAll}
-            disabled={results.totalMatches === 0 || busy || confirmMass}
+            disabled={results.totalMatches === 0 || results.truncated || busy || confirmMass}
             emphasis
           >
             Replace all
@@ -1019,6 +1028,7 @@ function ResultsView({
 
         {confirmMass && (
           <div
+            ref={confirmRef}
             role="alertdialog"
             aria-label="Confirm replace all"
             className="mt-3 border border-amber-400/40 bg-amber-400/10 p-2"
@@ -1133,7 +1143,7 @@ function EditorView({
 
       <textarea
         ref={textareaRef}
-        value={editor.content}
+        defaultValue={editor.content}
         readOnly
         spellCheck={false}
         onSelect={syncSelection}
