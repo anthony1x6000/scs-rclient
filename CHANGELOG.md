@@ -1,5 +1,15 @@
 # Changelog
 
+## Search and Replace in the Local Working Copy
+
+- **Toolbar Entry**: "Search & replace" sits in the console button row next to Pause follow, Clear, Copy, and the extension filters. It opens a modal scoped to the selected subdirectory of the local mount.
+- **Text Files Only**: The scan walks the local working copy, skips excluded folders and symlinks, keeps an allowlist of authoring extensions (html, txt, md, css, js, json, xml, csv, …), then rejects anything with NUL bytes or invalid UTF-8. Files over 2 MiB are reported as skipped instead of half-scanned.
+- **Match-at-a-Time Wizard**: The keyword box has Ignore case / Match case buttons. Results show the file path, line/column, and a highlighted context line; the replacement box is prefilled with the keyword, selected, and focused.
+- **Shortcuts**: Enter replaces the current occurrence and advances, Alt+S skips, Alt+B goes back, Alt+E opens the full file with the match preselected so a larger sentence can be selected, Alt+M opens a stacked search window seeded with the selection, and Alt+Enter mass-replaces every match after a count confirmation.
+- **Undo/Redo**: Every single replace and every mass replace is recorded in backend history; Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z) restore the exact before/after bytes, and an edit refuses to undo over a file that changed on disk.
+- **Safe Writes**: Replaces go through a unique sibling temp file and an atomic rename that preserves the file's permission bits; reads open with `O_NOFOLLOW` so a symlink swapped in after the check cannot redirect them. All paths are revalidated with the existing containment helpers.
+- **Tests**: Rust unit tests cover matching (including UTF-16 offsets and case folding), context clipping, CRLF preservation, walking/skipping, single and mass replace, and undo/redo refusal on external edits. Vitest covers flattening, navigation clamping, selection extraction, and result-set updates.
+
 ## Review Changes: Upload Perspective
 
 - **Green Means Upload**: Review Changes now classifies each row by what it means for the working copy, not by what the drive did. A file that exists only in the working copy is **Added** (green `+`, "New · will upload"), so a new local file reads as the upload that creates it instead of the old red "Removed remotely", which only meant the drive does not have it yet.

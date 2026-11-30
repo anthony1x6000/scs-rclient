@@ -10,6 +10,7 @@ import { RcloneActions } from "./components/RcloneActions";
 import RcloneConsole from "./components/RcloneConsole";
 import ProgressPanel from "./components/ProgressPanel";
 import ReviewChanges from "./components/ReviewChanges";
+import SearchReplaceDialog from "./components/SearchReplace";
 import { useRcloneExecution } from "./hooks/useRcloneExecution";
 import type { ProgressState } from "./progress";
 import { getBulkPresets, getTargetSubdir, setBulkPresets } from "./settings";
@@ -23,6 +24,7 @@ function App() {
   const [bulkTicks, setBulkTicks] = useState<string[]>([]);
   const [showSettings, setShowSettings] = useState<boolean>(false);
   const [reviewOpen, setReviewOpen] = useState<boolean>(false);
+  const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [logs, setLogs] = useState<string>("");
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [progress, setProgress] = useState<ProgressState | null>(null);
@@ -122,6 +124,7 @@ function App() {
             logs={logs}
             onClear={() => setLogs("")}
             onOpenFolder={handleOpenFolder}
+            onSearchReplace={() => setSearchOpen(true)}
             selectedSubdir={selectedSubdir}
           />
         </div>
@@ -170,6 +173,13 @@ function App() {
           subdir={selectedSubdir}
           targetSubdir={targetSubdir}
           onClose={() => setReviewOpen(false)}
+        />
+      )}
+      {searchOpen && (
+        <SearchReplaceDialog
+          subdir={selectedSubdir}
+          targetSubdir={targetSubdir}
+          onClose={() => setSearchOpen(false)}
         />
       )}
     </BackgroundWrapper>
