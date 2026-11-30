@@ -14,7 +14,7 @@
     "test:unit": "vitest run src"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.12.4",
+    "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-store": "^2.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -28,7 +28,7 @@
     "tailwindcss": "^4.3.5",
     "typescript": "~5.8.3",
     "vite": "^7.3.7",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.1"
   },
   "overrides": {
     "esbuild": "^0.28.1",
