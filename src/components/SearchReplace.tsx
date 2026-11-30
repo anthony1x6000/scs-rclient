@@ -573,7 +573,7 @@ function SearchReplacePanel({
         },
         {
           keys: "Alt+M",
-          label: "New search",
+          label: "Search selection",
           onActivate: newSearchFromSelection,
         },
         {
@@ -624,7 +624,7 @@ function SearchReplacePanel({
           },
           {
             keys: "Alt+M",
-            label: "New search",
+            label: "Search selection",
             onActivate: newSearchFromSelection,
             disabled: !current || busy,
           },
@@ -1009,7 +1009,7 @@ function ResultsView({
             Edit selection
           </ActionButton>
           <ActionButton onClick={onNewSearchFromSelection} disabled={!current || busy || confirmMass}>
-            New search from selection
+            Search selection
           </ActionButton>
           <ActionButton
             onClick={onReplaceAll}
@@ -1157,7 +1157,7 @@ function EditorView({
         <ActionButton onClick={useCurrentSelection} emphasis>
           Use selection
         </ActionButton>
-        <ActionButton onClick={onNewSearch}>New search from selection</ActionButton>
+        <ActionButton onClick={onNewSearch}>Search selection</ActionButton>
         <ActionButton onClick={onCancel}>Back</ActionButton>
       </div>
     </section>
