@@ -736,6 +736,7 @@ async fn replace_text_at(
     replacement: String,
     match_case: bool,
     occurrence: usize,
+    expected: String,
 ) -> Result<text_search::ReplaceOutcome, String> {
     let root = local_text_root(&app, &subdir, target_subdir)?;
     let history = state.history.clone();
@@ -750,6 +751,7 @@ async fn replace_text_at(
             &replacement,
             match_case,
             occurrence,
+            &expected,
         )?;
         let mut outcome = result.outcome;
         if let Some(edit) = result.edit {

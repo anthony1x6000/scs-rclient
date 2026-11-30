@@ -274,6 +274,7 @@ function SearchReplacePanel({
         replacement,
         matchCase,
         occurrence: current.matchIndex,
+        expected: current.match.matched,
       });
       setHistory((previous) => ({
         ...previous,

@@ -103,7 +103,7 @@ describe("updateResultsAfterReplace", () => {
       canRedo: false,
     };
     const next = updateResultsAfterReplace(results([file("a.txt", [match(0, "one"), match(3, "one")])]), outcome);
-    expect(next.files[0].matches).toHaveLength(1);
+    expect(next.files[0]?.matches ?? []).toHaveLength(1);
     expect(next.totalMatches).toBe(1);
   });
 });

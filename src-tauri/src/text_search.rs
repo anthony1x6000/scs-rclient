@@ -608,6 +608,7 @@ pub fn replace_occurrence_in_file(
     replacement: &str,
     match_case: bool,
     occurrence: usize,
+    expected: &str,
 ) -> Result<SingleReplace, String> {
     validate_search(search)?;
     if !is_text_extension(rel_path) || !webdav::is_safe_relative_path(rel_path) {
@@ -632,6 +633,9 @@ pub fn replace_occurrence_in_file(
         return Err("That match no longer exists. Search again.".to_string());
     }
     let (start, end) = spans[occurrence];
+    if &text[start..end] != expected {
+        return Err("That match changed on disk. Search again.".to_string());
+    }
     let mut new_text = String::with_capacity(text.len() + replacement.len());
     new_text.push_str(&text[..start]);
     new_text.push_str(replacement);
@@ -872,11 +876,27 @@ fn write_text_atomic(path: &Path, content: &str) -> Result<(), String> {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let mut temp_path: Option<PathBuf> = None;
     for _ in 0..64 {
-        let noise = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let candidate = parent.join(format!(
-            ".scs-edit-{}-{noise:x}.tmp",
-            std::process::id()
-        ));
+        // Unpredictable, target-independent sibling name: the noise mixes the
+        // clock, pid, OS-seeded hashing, and a counter, and `create_new` makes
+        // the path ours before any byte is written.
+        let mut noise = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos() as u64)
+            .unwrap_or(0);
+        noise ^= noise << 13;
+        noise ^= noise >> 7;
+        noise ^= noise << 17;
+        noise ^= std::process::id() as u64;
+        noise ^= {
+            use std::hash::{BuildHasher, Hasher};
+            std::collections::hash_map::RandomState::new()
+                .build_hasher()
+                .finish()
+        };
+        noise ^= COUNTER
+            .fetch_add(1, Ordering::Relaxed)
+            .wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let candidate = parent.join(format!(".scs-edit-{noise:016x}.tmp"));
         let mut options = fs::OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
@@ -886,15 +906,38 @@ fn write_text_atomic(path: &Path, content: &str) -> Result<(), String> {
         }
         match options.open(&candidate) {
             Ok(mut file) => {
-                let result = (|| {
+                let result: std::io::Result<()> = (|| {
                     file.write_all(content.as_bytes())?;
                     file.sync_all()
                 })();
-                drop(file);
                 if let Err(error) = result {
+                    drop(file);
                     let _ = fs::remove_file(&candidate);
                     return Err(format!("Could not write {}: {error}", path.display()));
                 }
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    // Handle-based, so a path swapped onto the temp after
+                    // creation cannot redirect the chmod. Only owner bits are
+                    // kept: the rename swaps the inode, so group/other bits
+                    // would be granted to whatever the new group happens to be.
+                    if let Ok(prior) = fs::symlink_metadata(path) {
+                        if prior.is_file() {
+                            let mode =
+                                fs::Permissions::from_mode(prior.permissions().mode() & 0o700);
+                            if let Err(error) = file.set_permissions(mode) {
+                                drop(file);
+                                let _ = fs::remove_file(&candidate);
+                                return Err(format!(
+                                    "Could not preserve permissions on {}: {error}",
+                                    path.display()
+                                ));
+                            }
+                        }
+                    }
+                }
+                drop(file);
                 temp_path = Some(candidate);
                 break;
             }
@@ -913,17 +956,6 @@ fn write_text_atomic(path: &Path, content: &str) -> Result<(), String> {
             path.display()
         )
     })?;
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if let Ok(prior) = fs::symlink_metadata(path) {
-            if prior.is_file() {
-                let mode = fs::Permissions::from_mode(prior.permissions().mode() & 0o700);
-                let _ = fs::set_permissions(&temp_path, mode);
-            }
-        }
-    }
 
     if let Err(error) = fs::rename(&temp_path, path) {
         let _ = fs::remove_file(&temp_path);
@@ -1077,7 +1109,7 @@ mod tests {
         write_file(&root, "file.txt", "one two one");
 
         let single =
-            replace_occurrence_in_file(&root, "file.txt", "one", "ONE", true, 0).unwrap();
+            replace_occurrence_in_file(&root, "file.txt", "one", "ONE", true, 0, "one").unwrap();
         assert_eq!(single.outcome.replaced, 1);
         let edit = single.edit.unwrap();
         assert_eq!(fs::read_to_string(root.join("file.txt")).unwrap(), "ONE two one");
@@ -1107,7 +1139,7 @@ mod tests {
         write_file(&root, "file.txt", "one");
 
         let single =
-            replace_occurrence_in_file(&root, "file.txt", "one", "ONE", true, 0).unwrap();
+            replace_occurrence_in_file(&root, "file.txt", "one", "ONE", true, 0, "one").unwrap();
         let mut history = EditHistory::default();
         history.record(EditRecord {
             label: "replace in file.txt".to_string(),
@@ -1117,6 +1149,19 @@ mod tests {
 
         let error = history.undo().unwrap_err();
         assert!(error.contains("changed on disk"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn replace_refuses_a_stale_match() {
+        let root = temp_root("stale-match");
+        write_file(&root, "file.txt", "one two one");
+
+        let error =
+            replace_occurrence_in_file(&root, "file.txt", "one", "ONE", true, 0, "two")
+                .unwrap_err();
+        assert!(error.contains("changed on disk"));
+        assert_eq!(fs::read_to_string(root.join("file.txt")).unwrap(), "one two one");
         let _ = fs::remove_dir_all(root);
     }
 
