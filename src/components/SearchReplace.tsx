@@ -580,8 +580,22 @@ function SearchReplacePanel({
           onActivate: () => setEditor(null),
         },
       ]
-    : results
+    : confirmMass
       ? [
+          {
+            keys: "Enter",
+            label: "Confirm replace all",
+            onActivate: () => void confirmMassReplace(),
+            disabled: busy,
+          },
+          {
+            keys: "Esc",
+            label: "Cancel",
+            onActivate: () => setConfirmMass(false),
+          },
+        ]
+      : results
+        ? [
           {
             keys: "Enter",
             label: "Replace",
@@ -973,24 +987,24 @@ function ResultsView({
         </div>
 
         <div className="mt-2 flex flex-wrap gap-1.5">
-          <ActionButton onClick={onReplace} disabled={!current || busy}>
+          <ActionButton onClick={onReplace} disabled={!current || busy || confirmMass}>
             Replace
           </ActionButton>
-          <ActionButton onClick={onSkip} disabled={!current || busy}>
+          <ActionButton onClick={onSkip} disabled={!current || busy || confirmMass}>
             Skip
           </ActionButton>
-          <ActionButton onClick={onBack} disabled={!current || busy}>
+          <ActionButton onClick={onBack} disabled={!current || busy || confirmMass}>
             Back
           </ActionButton>
-          <ActionButton onClick={onEdit} disabled={!current || busy}>
+          <ActionButton onClick={onEdit} disabled={!current || busy || confirmMass}>
             Edit selection
           </ActionButton>
-          <ActionButton onClick={onNewSearchFromSelection} disabled={!current || busy}>
+          <ActionButton onClick={onNewSearchFromSelection} disabled={!current || busy || confirmMass}>
             New search from selection
           </ActionButton>
           <ActionButton
             onClick={onReplaceAll}
-            disabled={results.totalMatches === 0 || busy}
+            disabled={results.totalMatches === 0 || busy || confirmMass}
             emphasis
           >
             Replace all

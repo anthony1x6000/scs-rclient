@@ -272,6 +272,24 @@ fn case_insensitive_spans(text: &str, needle: &str) -> Vec<(usize, usize)> {
     if needle_lower.is_empty() {
         return Vec::new();
     }
+    // Fast path for the overwhelmingly common ASCII case: no lowercased copy
+    // or character map to build, just a byte window.
+    if text.is_ascii() && needle.is_ascii() {
+        let haystack = text.as_bytes();
+        let needle_bytes = needle.as_bytes();
+        let width = needle_bytes.len();
+        let mut spans = Vec::new();
+        let mut index = 0;
+        while index + width <= haystack.len() {
+            if haystack[index..index + width].eq_ignore_ascii_case(needle_bytes) {
+                spans.push((index, index + width));
+                index += width;
+            } else {
+                index += 1;
+            }
+        }
+        return spans;
+    }
     let mut lower = String::with_capacity(text.len());
     let mut lower_char_starts = Vec::new();
     let mut original = Vec::new();
@@ -327,37 +345,51 @@ fn utf16_spans(text: &str, byte_spans: &[(usize, usize)]) -> Vec<(usize, usize)>
     out
 }
 
-fn line_start_offsets(text: &str) -> Vec<usize> {
-    let mut starts = vec![0];
+fn line_metrics(text: &str) -> (Vec<usize>, Vec<usize>) {
+    let mut byte_starts = vec![0];
+    let mut utf16_starts = vec![0];
+    let mut utf16 = 0;
     for (index, ch) in text.char_indices() {
+        utf16 += ch.len_utf16();
         if ch == '\n' {
-            starts.push(index + 1);
+            byte_starts.push(index + 1);
+            utf16_starts.push(utf16);
         }
     }
-    starts
+    (byte_starts, utf16_starts)
 }
 
+/// Keeps the last `max_units` UTF-16 units. Iterates from the end and stops as
+/// soon as the budget is full, so one very long line with many matches stays
+/// linear instead of re-counting the whole prefix per match.
 fn clip_left(text: &str, max_units: usize) -> (String, bool) {
-    if text.encode_utf16().count() <= max_units {
-        return (text.to_string(), false);
-    }
     let mut units = 0;
     let mut start = text.len();
     for (index, ch) in text.char_indices().rev() {
         let width = ch.len_utf16();
         if units + width > max_units {
-            break;
+            return (text[start..].to_string(), true);
         }
         units += width;
         start = index;
     }
-    (text[start..].to_string(), true)
+    (text[start..].to_string(), false)
 }
 
-fn clip_right(text: &str, max_units: usize) -> (String, bool) {
+/// Reads forward from just after a match, stopping at the end of its line or
+/// when the context budget is full. `true` means the budget cut the line short.
+fn clip_after(text: &str, max_units: usize) -> (String, bool) {
     let mut units = 0;
     let mut end = 0;
     for (index, ch) in text.char_indices() {
+        if ch == '\n' {
+            let line_end = if index > 0 && text.as_bytes()[index - 1] == b'\r' {
+                index - 1
+            } else {
+                index
+            };
+            return (text[..line_end].to_string(), false);
+        }
         let width = ch.len_utf16();
         if units + width > max_units {
             return (text[..index].to_string(), true);
@@ -368,6 +400,7 @@ fn clip_right(text: &str, max_units: usize) -> (String, bool) {
     (text[..end].to_string(), false)
 }
 
+
 /// Finds every literal match and the single-line context the wizard renders.
 pub fn search_text(text: &str, needle: &str, match_case: bool) -> Vec<TextMatch> {
     let byte_spans = find_match_byte_spans(text, needle, match_case);
@@ -375,43 +408,19 @@ pub fn search_text(text: &str, needle: &str, match_case: bool) -> Vec<TextMatch>
         return Vec::new();
     }
     let utf16 = utf16_spans(text, &byte_spans);
-    let line_starts = line_start_offsets(text);
+    let (line_starts, line_utf16_starts) = line_metrics(text);
     let mut out = Vec::with_capacity(byte_spans.len());
     for (&(start, end), &(utf16_start, utf16_end)) in byte_spans.iter().zip(utf16.iter()) {
         let line_index = line_starts
             .partition_point(|&line_start| line_start <= start)
             .saturating_sub(1);
         let line_start = line_starts[line_index];
-        let line_end_raw = line_starts
-            .get(line_index + 1)
-            .map(|&next| next.saturating_sub(1))
-            .unwrap_or(text.len());
-        let line_end = if line_end_raw > line_start && text.as_bytes()[line_end_raw - 1] == b'\r' {
-            line_end_raw - 1
-        } else {
-            line_end_raw
-        };
         let before_source = &text[line_start..start];
         let (before, clipped_before) = clip_left(before_source, CONTEXT_UTF16_UNITS);
-        let after_source = if end <= line_end {
-            &text[end..line_end]
-        } else {
-            let rest = &text[end..];
-            let stop = rest
-                .find('\n')
-                .map(|offset| end + offset)
-                .unwrap_or(text.len());
-            let stop = if stop > end && text.as_bytes()[stop - 1] == b'\r' {
-                stop - 1
-            } else {
-                stop
-            };
-            &text[end..stop]
-        };
-        let (after, clipped_after) = clip_right(after_source, CONTEXT_UTF16_UNITS);
+        let (after, clipped_after) = clip_after(&text[end..], CONTEXT_UTF16_UNITS);
         out.push(TextMatch {
             line: line_index + 1,
-            column: text[line_start..start].encode_utf16().count() + 1,
+            column: utf16_start - line_utf16_starts[line_index] + 1,
             start: utf16_start,
             end: utf16_end,
             before,
@@ -856,6 +865,11 @@ fn apply_expected(root: &Path, rel_path: &str, expected: &str, replacement: &str
         .map_err(|e| format!("Could not inspect {rel_path}: {e}"))?;
     if meta.file_type().is_symlink() || !meta.is_file() {
         return Err(format!("{rel_path} is no longer a regular file."));
+    }
+    if meta.len() as usize != expected.len() {
+        return Err(format!(
+            "{rel_path} changed on disk since this edit. Refresh before undoing."
+        ));
     }
     let bytes = fs::read(&path).map_err(|e| format!("Could not read {rel_path}: {e}"))?;
     let current = String::from_utf8(bytes)
