@@ -89,7 +89,10 @@ jobs:
           prs=$(gh pr list --repo "$REPO" --state open --limit 100 \
             --json number,headRefName,author,isDraft,mergeStateStatus,labels \
             --jq '.[]
-                  | select(.author.login == "dependabot[bot]")
+                  # gh reports an App-authored PR as "app/dependabot"; the
+                  # "dependabot[bot]" form only appears in event payloads.
+                  | select(.author.login == "app/dependabot"
+                           or .author.login == "dependabot[bot]")
                   | select(.headRefName | startswith("dependabot/"))
                   | select(.isDraft | not)
                   | select([.labels[].name] | index("dependabot-hold") | not)
