@@ -1,5 +1,9 @@
 # Changelog
 
+## Progress Strip Fits the Window
+
+- **Aligned With the Rest of the UI**: The transfer strip above the console used to start at the window gutter while every neighbouring row — action buttons, console output, directory picker — is inset one step further, so the bar and its border stuck out on both sides. It now carries the same horizontal inset and lines up with them. The finished/failed strip gets the same treatment.
+
 ## Review Changes: Content First
 
 - **Timestamp-Only Rows Are Hidden**: Review Changes no longer lists a file just because its local modification time differs from the drive's. A same-size file is exactly what a re-download, checkout, or file copy rewrites, so the old comparison flagged the whole working copy as modified while the bytes matched. Added, removed, and resized files still appear.
