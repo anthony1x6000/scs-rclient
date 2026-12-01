@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { excludedFoldersFor, loadAppSettings } from "../settings";
 import { resolveExtensionFilter } from "../extensionFilter";
 import {
+  applyMetadataPolicy,
   barSegments,
   countChangeFilters,
   countStatuses,
@@ -60,6 +61,7 @@ export default function ReviewChanges({
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [filter, setFilter] = useState<ChangeFilter>("all");
+  const [checkMetadata, setCheckMetadata] = useState(false);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -133,10 +135,20 @@ export default function ReviewChanges({
     };
   }, [selected, subdir, targetSubdir]);
 
-  const filterCounts = useMemo(() => countChangeFilters(entries ?? []), [entries]);
+  // Timestamp-only rows stay hidden until the header toggle asks for them, so
+  // a rewritten local mtime cannot mark the whole tree as modified.
+  const scannedEntries = useMemo(
+    () => applyMetadataPolicy(entries ?? [], checkMetadata),
+    [checkMetadata, entries],
+  );
+  const hiddenMetadata = useMemo(
+    () => (checkMetadata ? 0 : countChangeFilters(entries ?? []).metadata),
+    [checkMetadata, entries],
+  );
+  const filterCounts = useMemo(() => countChangeFilters(scannedEntries), [scannedEntries]);
   const visibleEntries = useMemo(
-    () => filterChangeEntries(entries ?? [], filter),
-    [entries, filter],
+    () => filterChangeEntries(scannedEntries, filter),
+    [filter, scannedEntries],
   );
   const counts = useMemo(() => countStatuses(visibleEntries), [visibleEntries]);
   const leftEntries = useMemo(() => localEntries(visibleEntries), [visibleEntries]);
@@ -146,8 +158,14 @@ export default function ReviewChanges({
     entries === null
       ? null
       : filter === "all"
-        ? `${entries.length} changed file${entries.length === 1 ? "" : "s"}`
-        : `${visibleEntries.length} of ${entries.length} changed files`;
+        ? `${scannedEntries.length} changed file${scannedEntries.length === 1 ? "" : "s"}`
+        : `${visibleEntries.length} of ${scannedEntries.length} changed files`;
+
+  // The metadata bucket disappears with the toggle; do not leave the list
+  // filtered on a chip that is no longer rendered.
+  useEffect(() => {
+    if (!checkMetadata && filter === "metadata") setFilter("all");
+  }, [checkMetadata, filter]);
 
   // A filter can hide the selected row; move to the first row still on screen
   // instead of leaving the preview pointing at an invisible file.
@@ -179,6 +197,19 @@ export default function ReviewChanges({
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              aria-pressed={checkMetadata}
+              onClick={() => setCheckMetadata((value) => !value)}
+              title="Also list files that differ only by timestamp. Off: only files whose content size differs are listed."
+              className={`border px-2 py-1 text-[10px] ${
+                checkMetadata
+                  ? "border-white/70 bg-white/15 text-white"
+                  : "border-white/20 text-gray-300 hover:border-white/50"
+              }`}
+            >
+              Check metadata
+            </button>
             <button
               type="button"
               onClick={() => setReloadKey((key) => key + 1)}
@@ -214,7 +245,20 @@ export default function ReviewChanges({
 
         {entries !== null && (
           <>
-            <FilterBar filter={filter} counts={filterCounts} onChange={setFilter} />
+            <FilterBar
+              filter={filter}
+              counts={filterCounts}
+              showMetadata={checkMetadata}
+              onChange={setFilter}
+            />
+
+            {hiddenMetadata > 0 && (
+              <p className="shrink-0 px-2 pt-1 text-[10px] text-gray-500" role="note">
+                {hiddenMetadata} file{hiddenMetadata === 1 ? "" : "s"} differ only by
+                timestamp and {hiddenMetadata === 1 ? "is" : "are"} hidden. Turn on
+                “Check metadata” to list {hiddenMetadata === 1 ? "it" : "them"}.
+              </p>
+            )}
 
             <div className="grid shrink-0 grid-cols-2 gap-2 px-2 pt-2">
               <SideBar side="local" counts={counts} />
@@ -228,7 +272,7 @@ export default function ReviewChanges({
                 side="local"
                 selected={selected}
                 onSelect={setSelected}
-                emptyMessage={emptyMessage(filter)}
+                emptyMessage={hiddenMetadata > 0 ? "No content changes" : emptyMessage(filter)}
               />
               <ChangeList
                 title="Remote drive"
@@ -236,7 +280,7 @@ export default function ReviewChanges({
                 side="remote"
                 selected={selected}
                 onSelect={setSelected}
-                emptyMessage={emptyMessage(filter)}
+                emptyMessage={hiddenMetadata > 0 ? "No content changes" : emptyMessage(filter)}
               />
             </div>
 
@@ -268,10 +312,12 @@ function emptyMessage(filter: ChangeFilter): string {
 function FilterBar({
   filter,
   counts,
+  showMetadata,
   onChange,
 }: {
   filter: ChangeFilter;
   counts: ChangeFilterCounts;
+  showMetadata: boolean;
   onChange: (filter: ChangeFilter) => void;
 }) {
   return (
@@ -281,7 +327,7 @@ function FilterBar({
       aria-label="Filter changes by kind"
     >
       <span className="mr-1 text-[10px] uppercase tracking-wide text-gray-500">Show</span>
-      {FILTER_LABELS.map(({ key, label }) => {
+      {FILTER_LABELS.filter(({ key }) => key !== "metadata" || showMetadata).map(({ key, label }) => {
         const active = key === filter;
         return (
           <button

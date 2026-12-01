@@ -1,5 +1,12 @@
 # Changelog
 
+## Review Changes: Content First
+
+- **Timestamp-Only Rows Are Hidden**: Review Changes no longer lists a file just because its local modification time differs from the drive's. A same-size file is exactly what a re-download, checkout, or file copy rewrites, so the old comparison flagged the whole working copy as modified while the bytes matched. Added, removed, and resized files still appear.
+- **Check Metadata Toggle**: A **Check metadata** button next to **Refresh** turns timestamp comparison back on, and shows the Metadata filter chip with it. It is off every time the review opens.
+- **Hidden Rows Are Counted**: When rows were suppressed, a note says how many files differ only by timestamp and how to list them, and the empty list reads “No content changes” instead of “No changes”.
+- **Tests**: Vitest covers the metadata policy (hidden by default, kept when enabled, input untouched) on top of the existing change-kind classification.
+
 ## Search and Replace Polish
 
 - **Delete File In Place**: The file name in the results header and in the editor header now carries a **Delete file** button. It asks for confirmation, then removes the file from the local working copy and drops it from the result list. A delete is not a text edit, so the dialog says plainly that Ctrl+Z cannot bring it back.

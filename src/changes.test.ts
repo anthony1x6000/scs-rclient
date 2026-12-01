@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyMetadataPolicy,
   barSegments,
   changeKind,
   countChangeFilters,
@@ -150,5 +151,36 @@ describe("change kind filtering", () => {
   it("counts every bucket", () => {
     expect(countChangeFilters(entries)).toEqual({ all: 4, content: 3, metadata: 1 });
     expect(countChangeFilters([])).toEqual({ all: 0, content: 0, metadata: 0 });
+  });
+});
+
+describe("applyMetadataPolicy", () => {
+  const entries = [
+    entry({ path: "added.txt", status: "added", localSize: null, localMtime: null }),
+    entry({ path: "grew.txt", status: "modified" }),
+    entry({ path: "touched.txt", status: "modified", localSize: 10, remoteSize: 10 }),
+    entry({ path: "touched-too.txt", status: "modified", localSize: 10, remoteSize: 10 }),
+  ];
+
+  it("hides timestamp-only rows unless metadata checking is on", () => {
+    expect(applyMetadataPolicy(entries, false).map((item) => item.path)).toEqual([
+      "added.txt",
+      "grew.txt",
+    ]);
+  });
+
+  it("keeps every row when metadata checking is on", () => {
+    expect(applyMetadataPolicy(entries, true).map((item) => item.path)).toEqual([
+      "added.txt",
+      "grew.txt",
+      "touched.txt",
+      "touched-too.txt",
+    ]);
+  });
+
+  it("does not mutate the input", () => {
+    const policy = applyMetadataPolicy(entries, true);
+    expect(policy).not.toBe(entries);
+    expect(entries).toHaveLength(4);
   });
 });
