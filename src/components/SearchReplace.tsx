@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type RefObject,
@@ -14,8 +15,11 @@ import { excludedFoldersFor, loadAppSettings } from "../settings";
 import {
   clampIndex,
   flattenMatches,
+  formatLineColumn,
+  highlightSegments,
   insertedMatchesAfterReplace,
   massReplaceLabel,
+  removeFileFromResults,
   selectionSearchTerm,
   stepIndex,
   updateResultsAfterReplace,
@@ -23,6 +27,7 @@ import {
   type HistoryOutcome,
   type HistoryStatus,
   type MassReplaceOutcome,
+  type MatchSpan,
   type ReplaceOutcome,
   type TextFileContent,
   type TextMatch,
@@ -50,6 +55,9 @@ interface EditorState {
   content: string;
   start: number;
   end: number;
+  /** Every match in the file, so the editor can highlight them all. */
+  spans: MatchSpan[];
+  spansTruncated: boolean;
 }
 
 const EMPTY_HISTORY: HistoryStatus = {
@@ -141,10 +149,11 @@ function SearchReplacePanel({
   const [confirmMass, setConfirmMass] = useState(false);
   const [history, setHistory] = useState<HistoryStatus>(EMPTY_HISTORY);
   const [editor, setEditor] = useState<EditorState | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   const keywordRef = useRef<HTMLInputElement>(null);
   const replacementRef = useRef<HTMLInputElement>(null);
-  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
   const searchRun = useRef(0);
   const didAutoSearch = useRef(false);
   const keywordId = useId();
@@ -225,6 +234,7 @@ function SearchReplacePanel({
     setResults(null);
     setActiveIndex(0);
     setConfirmMass(false);
+    setConfirmDelete(null);
     setError(null);
     setStatus(null);
     requestAnimationFrame(() => keywordRef.current?.focus());
@@ -357,6 +367,8 @@ function SearchReplacePanel({
         content: file.content,
         start: match.start,
         end: match.end,
+        spans: file.spans,
+        spansTruncated: file.spansTruncated,
       });
     } catch (caught) {
       setError(errorMessage(caught));
@@ -368,26 +380,31 @@ function SearchReplacePanel({
   const editorSelection = useCallback((): string | null => {
     const element = editorRef.current;
     if (!editor || !element) return null;
-    return selectionSearchTerm(
-      editor.content,
-      element.selectionStart,
-      element.selectionEnd,
-    );
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || !selection.toString()) return null;
+    if (
+      !element.contains(selection.anchorNode) ||
+      !element.contains(selection.focusNode)
+    ) {
+      return null;
+    }
+    return selectionSearchTerm(selection.toString(), 0, selection.toString().length);
   }, [editor]);
 
   const useSelection = useCallback(
     (term: string | null) => {
-      if (!term) {
+      const trimmed = term?.trim() ?? "";
+      if (!trimmed) {
         setError("Select some text first.");
         return;
       }
       setEditor(null);
-      setKeyword(term);
+      setKeyword(trimmed);
       setResults(null);
       setActiveIndex(0);
       setError(null);
-      setReplacement((previous) => (previous === keyword ? term : previous));
-      void runSearch(term);
+      setReplacement((previous) => (previous === keyword ? trimmed : previous));
+      void runSearch(trimmed);
     },
     [keyword, runSearch],
   );
@@ -459,6 +476,35 @@ function SearchReplacePanel({
     targetSubdir,
   ]);
 
+  const deleteFile = useCallback(
+    async (path: string) => {
+      if (busy) return;
+      setBusy(true);
+      setError(null);
+      try {
+        await invoke("delete_text_file", {
+          subdir,
+          targetSubdir: targetSubdir || undefined,
+          relPath: path,
+        });
+        setConfirmDelete(null);
+        if (editor?.path === path) setEditor(null);
+        if (results) {
+          const next = removeFileFromResults(results, path);
+          setResults(next);
+          setActiveIndex((index) => clampIndex(index, next.totalMatches));
+        }
+        setStatus(`Deleted ${path}.`);
+      } catch (caught) {
+        setError(errorMessage(caught));
+        setConfirmDelete(null);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, editor, results, subdir, targetSubdir],
+  );
+
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -478,6 +524,14 @@ function SearchReplacePanel({
       // Ctrl+Z belongs to the focused input's own undo stack.
       const editView = results !== null || editor !== null;
 
+      // The delete confirmation owns the keyboard: no replace, no history.
+      if (confirmDelete) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          setConfirmDelete(null);
+        }
+        return;
+      }
       if (ctrl && !alt && key === "z" && !event.shiftKey) {
         if (editView && history.canUndo) {
           event.preventDefault();
@@ -561,6 +615,7 @@ function SearchReplacePanel({
     active,
     applyHistory,
     back,
+    confirmDelete,
     confirmMass,
     confirmMassReplace,
     editor,
@@ -688,7 +743,7 @@ function SearchReplacePanel({
         aria-modal="true"
         aria-label="Search and replace"
         aria-busy={busy}
-        className="flex h-full max-h-[94vh] w-full max-w-[860px] flex-col border border-white/20 bg-[#0b0b0e] text-white shadow-2xl"
+        className="relative flex h-full max-h-[94vh] w-full max-w-[860px] flex-col border border-white/20 bg-[#0b0b0e] text-white shadow-2xl"
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/15 px-3 py-2">
@@ -716,10 +771,11 @@ function SearchReplacePanel({
           <EditorView
             key={`${editor.path}:${editor.start}:${editor.end}`}
             editor={editor}
-            textareaRef={editorRef}
+            editorRef={editorRef}
             onUse={useSelection}
             onNewSearch={newSearchFromSelection}
             onCancel={() => setEditor(null)}
+            onDeleteFile={() => setConfirmDelete(editor.path)}
           />
         ) : results ? (
           <ResultsView
@@ -751,6 +807,7 @@ function SearchReplacePanel({
             onCancelMass={() => setConfirmMass(false)}
             onUndo={() => void applyHistory("undo")}
             onRedo={() => void applyHistory("redo")}
+            onDeleteFile={() => setConfirmDelete(current?.path ?? null)}
             canUndo={history.canUndo}
             canRedo={history.canRedo}
           />
@@ -770,6 +827,15 @@ function SearchReplacePanel({
         )}
 
         <ShortcutFooter items={shortcutItems} />
+
+        {confirmDelete && (
+          <DeleteConfirm
+            path={confirmDelete}
+            busy={busy}
+            onConfirm={() => void deleteFile(confirmDelete)}
+            onCancel={() => setConfirmDelete(null)}
+          />
+        )}
       </div>
     </div>
   );
@@ -907,6 +973,7 @@ interface ResultsViewProps {
   onCancelMass: () => void;
   onUndo: () => void;
   onRedo: () => void;
+  onDeleteFile: () => void;
   canUndo: boolean;
   canRedo: boolean;
 }
@@ -937,6 +1004,7 @@ function ResultsView({
   onCancelMass,
   onUndo,
   onRedo,
+  onDeleteFile,
   canUndo,
   canRedo,
 }: ResultsViewProps) {
@@ -952,12 +1020,24 @@ function ResultsView({
         <div className="min-w-0">
           {current ? (
             <>
-              <div className="truncate font-mono text-[11px]" title={current.path}>
-                {current.path}
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate font-mono text-[11px]" title={current.path}>
+                  {current.path}
+                </span>
+                <button
+                  type="button"
+                  onClick={onDeleteFile}
+                  disabled={busy || confirmMass}
+                  aria-label={`Delete ${current.path}`}
+                  title={`Delete ${current.path} from disk`}
+                  className="shrink-0 border border-white/20 px-1.5 py-0.5 text-[10px] text-gray-300 hover:border-red-300/60 hover:text-red-200 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Delete file
+                </button>
               </div>
-              <div className="text-[10px] text-gray-400">
-                Match {activeIndex + 1} of {matches.length} · line {current.match.line},
-                column {current.match.column}
+              <div className="text-[10px] tabular-nums text-gray-400">
+                Match {activeIndex + 1} of {matches.length} ·{" "}
+                {formatLineColumn(current.match.line, current.match.column)}
               </div>
             </>
           ) : (
@@ -1080,12 +1160,11 @@ function ResultsView({
 
 function MatchContext({ match }: { match: TextMatch }) {
   return (
-    <div className="border border-white/10 bg-black/25 p-2 font-mono text-[11px] leading-5">
-      <div className="mb-1 flex items-center justify-between gap-2 text-[9px] uppercase tracking-wide text-gray-500">
-        <span>Line {match.line}</span>
-        <span>column {match.column}</span>
-      </div>
-      <div className="whitespace-pre-wrap break-words">
+    <div className="flex gap-2 border border-white/10 bg-black/25 p-2 font-mono text-[11px] leading-5">
+      <span className="shrink-0 select-none tabular-nums text-gray-500">
+        {formatLineColumn(match.line, match.column)}
+      </span>
+      <div className="min-w-0 whitespace-pre-wrap break-words">
         {match.clippedBefore && <span className="text-gray-500">…</span>}
         <span className="text-gray-300">{match.before}</span>
         <mark className="bg-amber-400/35 text-amber-100">{match.matched}</mark>
@@ -1098,61 +1177,90 @@ function MatchContext({ match }: { match: TextMatch }) {
 
 function EditorView({
   editor,
-  textareaRef,
+  editorRef,
   onUse,
   onNewSearch,
   onCancel,
+  onDeleteFile,
 }: {
   editor: EditorState;
-  textareaRef: RefObject<HTMLTextAreaElement | null>;
+  editorRef: RefObject<HTMLDivElement | null>;
   onUse: (term: string | null) => void;
   onNewSearch: () => void;
   onCancel: () => void;
+  onDeleteFile: () => void;
 }) {
-  const [selectionLength, setSelectionLength] = useState(
-    Math.max(0, editor.end - editor.start),
+  const [selectionLength, setSelectionLength] = useState(0);
+  const activeRef = useRef<HTMLElement>(null);
+  const segments = useMemo(
+    () => highlightSegments(editor.content, editor.spans, editor.start),
+    [editor],
   );
 
   useEffect(() => {
-    const element = textareaRef.current;
+    const element = editorRef.current;
     if (!element) return;
+    element.focus();
     const start = Math.min(editor.start, editor.content.length);
     const end = Math.min(editor.end, editor.content.length);
-    element.focus();
-    element.setSelectionRange(start, end);
-    const line = editor.content.slice(0, start).split("\n").length;
-    element.scrollTop = Math.max(0, (line - 4) * 18);
+    selectOffsets(element, start, end);
+    activeRef.current?.scrollIntoView({ block: "center" });
     setSelectionLength(Math.max(0, end - start));
-  }, [editor, textareaRef]);
+  }, [editor, editorRef]);
 
-  const syncSelection = () => {
-    const element = textareaRef.current;
-    if (!element) return;
-    setSelectionLength(Math.abs(element.selectionEnd - element.selectionStart));
+  const currentSelection = (): string | null => {
+    const element = editorRef.current;
+    const selection = window.getSelection();
+    if (!element || !selection || selection.rangeCount === 0) return null;
+    if (
+      !element.contains(selection.anchorNode) ||
+      !element.contains(selection.focusNode)
+    ) {
+      return null;
+    }
+    const text = selection.toString();
+    return text.length > 0 ? text : null;
   };
 
-  const useCurrentSelection = () => {
-    const element = textareaRef.current;
-    if (!element) return;
-    onUse(
-      selectionSearchTerm(
-        editor.content,
-        element.selectionStart,
-        element.selectionEnd,
-      ),
-    );
+  const syncSelection = () => {
+    setSelectionLength(currentSelection()?.length ?? 0);
+  };
+
+  const onEditorKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    // Ctrl+A in a plain element would select the whole dialog; scope it to the
+    // file so "Use selection" means what a textarea user expects.
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+      const element = editorRef.current;
+      if (!element) return;
+      event.preventDefault();
+      selectOffsets(element, 0, editor.content.length);
+      setSelectionLength(editor.content.length);
+      return;
+    }
+    syncSelection();
   };
 
   return (
     <section className="flex min-h-0 flex-1 flex-col p-3">
       <div className="mb-2 flex shrink-0 items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="truncate font-mono text-[11px]" title={editor.path}>
-            {editor.path}
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate font-mono text-[11px]" title={editor.path}>
+              {editor.path}
+            </span>
+            <button
+              type="button"
+              onClick={onDeleteFile}
+              aria-label={`Delete ${editor.path}`}
+              title={`Delete ${editor.path} from disk`}
+              className="shrink-0 border border-white/20 px-1.5 py-0.5 text-[10px] text-gray-300 hover:border-red-300/60 hover:text-red-200"
+            >
+              Delete file
+            </button>
           </div>
           <p className="text-[10px] text-gray-400">
-            Drag to select the exact text to search for. The highlighted match is
-            pre-selected.
+            Drag to select the exact text to search for. Every highlight is a
+            match; the amber one is pre-selected.
           </p>
         </div>
         <span className="shrink-0 text-[10px] tabular-nums text-gray-400">
@@ -1160,26 +1268,134 @@ function EditorView({
         </span>
       </div>
 
-      <textarea
-        ref={textareaRef}
-        defaultValue={editor.content}
-        readOnly
-        spellCheck={false}
+      <div
+        ref={editorRef}
+        role="textbox"
+        aria-readonly="true"
+        aria-multiline="true"
+        aria-label="File content; select the text to search for"
+        tabIndex={0}
         onSelect={syncSelection}
+        onKeyDown={onEditorKeyDown}
         onKeyUp={syncSelection}
         onMouseUp={syncSelection}
-        className="scs-scrollbar min-h-0 w-full flex-1 resize-none border border-white/15 bg-black/25 p-2 font-mono text-[11px] leading-[18px] outline-none"
-        aria-label="File content; select the text to search for"
-      />
+        className="scs-scrollbar min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words border border-white/15 bg-black/25 p-2 font-mono text-[11px] leading-[18px] text-gray-300 outline-none focus:border-white/40"
+      >
+        {segments.map((segment, index) =>
+          segment.kind === "plain" ? (
+            <span key={index}>{segment.text}</span>
+          ) : (
+            <mark
+              key={index}
+              ref={segment.kind === "active" ? activeRef : undefined}
+              className={
+                segment.kind === "active"
+                  ? "bg-amber-400/45 text-amber-50 outline outline-1 outline-amber-300/70"
+                  : "bg-amber-400/25 text-amber-100"
+              }
+            >
+              {segment.text}
+            </mark>
+          ),
+        )}
+      </div>
 
-      <div className="mt-2 flex shrink-0 flex-wrap gap-1.5">
-        <ActionButton onClick={useCurrentSelection} emphasis>
+      {editor.spansTruncated && (
+        <p className="mt-1 shrink-0 text-[10px] text-amber-200">
+          Highlighting the first {editor.spans.length} matches; selection still covers the whole file.
+        </p>
+      )}
+
+      {/* Keep the DOM selection alive while a toolbar button is clicked. */}
+      <div
+        className="mt-2 flex shrink-0 flex-wrap gap-1.5"
+        onMouseDown={(event) => event.preventDefault()}
+      >
+        <ActionButton onClick={() => onUse(currentSelection())} emphasis>
           Use selection
         </ActionButton>
         <ActionButton onClick={onNewSearch}>Search selection</ActionButton>
         <ActionButton onClick={onCancel}>Back</ActionButton>
       </div>
     </section>
+  );
+}
+
+/**
+ * Marks `[start, end)` as the native selection. The editor's text nodes
+ * reproduce the file byte for byte, so offsets map one to one.
+ */
+function selectOffsets(root: HTMLElement, start: number, end: number): boolean {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let position = 0;
+  let startNode: Text | null = null;
+  let endNode: Text | null = null;
+  let startOffset = 0;
+  let endOffset = 0;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node as Text;
+    const length = text.data.length;
+    if (!startNode && start <= position + length) {
+      startNode = text;
+      startOffset = Math.max(0, start - position);
+    }
+    if (!endNode && end <= position + length) {
+      endNode = text;
+      endOffset = Math.max(0, end - position);
+    }
+    if (startNode && endNode) break;
+    position += length;
+  }
+  if (!startNode || !endNode) return false;
+  const range = document.createRange();
+  range.setStart(startNode, startOffset);
+  range.setEnd(endNode, endOffset);
+  const selection = window.getSelection();
+  if (!selection) return false;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  return true;
+}
+
+function DeleteConfirm({
+  path,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  path: string;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div
+      className="absolute inset-0 z-10 flex items-center justify-center bg-black/70 p-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onCancel();
+      }}
+    >
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-label="Delete file"
+        className="w-full max-w-sm border border-red-400/40 bg-[#150d10] p-3"
+      >
+        <p className="text-xs text-red-100">Delete this file from disk?</p>
+        <p className="mt-1 break-all font-mono text-[11px] text-gray-300">{path}</p>
+        <p className="mt-1 text-[10px] text-gray-400">
+          Deleting is not part of the text-edit history; Ctrl+Z cannot bring it back.
+        </p>
+        <div className="mt-3 flex gap-1.5">
+          <ActionButton onClick={onConfirm} disabled={busy} danger>
+            Delete file
+          </ActionButton>
+          <ActionButton onClick={onCancel} disabled={busy} autoFocus>
+            Cancel
+          </ActionButton>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -1199,13 +1415,11 @@ function ShortcutFooter({ items }: { items: ShortcutItem[] }) {
           type="button"
           onClick={item.onActivate}
           disabled={item.disabled}
+          onMouseDown={(event) => event.preventDefault()}
           title={`${item.keys}: ${item.label}`}
-          className="flex items-center gap-1 border border-white/10 px-1.5 py-0.5 text-[10px] text-gray-300 hover:border-white/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+          className="border border-white/15 px-2 py-0.5 text-[10px] text-gray-300 hover:border-white/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
         >
-          <kbd className="border border-white/20 bg-white/5 px-1 font-mono text-[9px] text-gray-200">
-            {item.keys}
-          </kbd>
-          <span>{item.label}</span>
+          <span className="text-gray-500">{item.keys} |</span> {item.label}
         </button>
       ))}
     </footer>
@@ -1217,22 +1431,28 @@ function ActionButton({
   onClick,
   disabled,
   emphasis,
+  danger,
+  autoFocus,
 }: {
   children: ReactNode;
   onClick: () => void;
   disabled?: boolean;
   emphasis?: boolean;
+  danger?: boolean;
+  autoFocus?: boolean;
 }) {
+  const tone = danger
+    ? "border-red-400/50 text-red-100 hover:border-red-300"
+    : emphasis
+      ? "border-amber-300/50 text-amber-100 hover:border-amber-200"
+      : "border-white/20 text-gray-200 hover:border-white/50";
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`border px-2 py-0.5 text-[11px] disabled:cursor-not-allowed disabled:opacity-40 ${
-        emphasis
-          ? "border-amber-300/50 text-amber-100 hover:border-amber-200"
-          : "border-white/20 text-gray-200 hover:border-white/50"
-      }`}
+      autoFocus={autoFocus}
+      className={`border px-2 py-0.5 text-[11px] disabled:cursor-not-allowed disabled:opacity-40 ${tone}`}
     >
       {children}
     </button>

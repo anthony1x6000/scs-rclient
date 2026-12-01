@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   clampIndex,
   flattenMatches,
+  formatLineColumn,
+  highlightSegments,
   insertedMatchesAfterReplace,
   massReplaceLabel,
+  removeFileFromResults,
   selectionSearchTerm,
   stepIndex,
   updateResultsAfterReplace,
@@ -119,5 +122,52 @@ describe("insertedMatchesAfterReplace", () => {
     expect(
       insertedMatchesAfterReplace(2, { path: "a", replaced: 1, matches: [match(0, "aa"), match(2, "aa")], canUndo: true, canRedo: false }),
     ).toBe(1);
+  });
+});
+
+describe("formatLineColumn", () => {
+  it("renders line:column the way the wizard labels a match", () => {
+    expect(formatLineColumn(9, 9)).toBe("9:9");
+    expect(formatLineColumn(1, 42)).toBe("1:42");
+  });
+});
+
+describe("removeFileFromResults", () => {
+  it("drops the deleted file and recomputes the total", () => {
+    const next = removeFileFromResults(
+      results([file("a.txt", [match(0, "one"), match(4, "one")]), file("b.txt", [match(0, "one")])]),
+      "a.txt",
+    );
+    expect(next.files.map((entry) => entry.path)).toEqual(["b.txt"]);
+    expect(next.totalMatches).toBe(1);
+  });
+
+  it("leaves the response alone when the path is unknown", () => {
+    const before = results([file("a.txt", [match(0, "one")])]);
+    expect(removeFileFromResults(before, "missing.txt").totalMatches).toBe(1);
+  });
+});
+
+describe("highlightSegments", () => {
+  it("reconstructs the content and marks the active match", () => {
+    const segments = highlightSegments("one two one", [{ start: 0, end: 3 }, { start: 8, end: 11 }], 8);
+    expect(segments).toEqual([
+      { text: "one", kind: "match" },
+      { text: " two ", kind: "plain" },
+      { text: "one", kind: "active" },
+    ]);
+    expect(segments.map((segment) => segment.text).join("")).toBe("one two one");
+  });
+
+  it("keeps every match highlighted when none is active", () => {
+    const segments = highlightSegments("aXbXc", [{ start: 1, end: 2 }, { start: 3, end: 4 }], null);
+    expect(segments.map((segment) => segment.kind)).toEqual(["plain", "match", "plain", "match", "plain"]);
+  });
+
+  it("ignores spans outside the content", () => {
+    expect(highlightSegments("abc", [{ start: 2, end: 9 }], null)).toEqual([
+      { text: "ab", kind: "plain" },
+      { text: "c", kind: "match" },
+    ]);
   });
 });

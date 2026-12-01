@@ -1,5 +1,14 @@
 # Changelog
 
+## Search and Replace Polish
+
+- **Delete File In Place**: The file name in the results header and in the editor header now carries a **Delete file** button. It asks for confirmation, then removes the file from the local working copy and drops it from the result list. A delete is not a text edit, so the dialog says plainly that Ctrl+Z cannot bring it back.
+- **Positions Read `9:9`**: Line and column collapse into one compact label, `line:column`, rendered in a gutter to the left of the match snippet and in the results header instead of "line 9, column 9".
+- **Every Match Highlighted**: Edit selection now renders the file with all occurrences of the keyword highlighted, the pre-selected one in a stronger amber, and the match scrolled into view. Dragging a wider sentence, Enter, and Alt+M behave as before, and Ctrl+A selects just the file instead of the whole dialog.
+- **Flat Shortcut Buttons**: The footer buttons are one square button each — `Enter | Replace`, `Alt+S | Skip` — instead of a key chip nested inside a second box.
+- **Delete Guards**: The backend refuses traversal paths, symlinks, directories, and non-text extensions before unlinking, mirroring the read and replace checks.
+- **Tests**: Rust covers span assembly and the delete guards; Vitest covers the `line:column` label, per-line gutter labels, highlight segmentation, and pruning the result set after a delete.
+
 ## Search and Replace in the Local Working Copy
 
 - **Toolbar Entry**: "Search & replace" sits in the console button row next to Pause follow, Clear, Copy, and the extension filters. It opens a modal scoped to the selected subdirectory of the local mount.

@@ -25,6 +25,10 @@ pub const MAX_SEARCH_FILES: usize = 4_000;
 pub const MAX_TOTAL_MATCHES: usize = 5_000;
 pub const MAX_KEYWORD_CHARS: usize = 1_024;
 
+/// The editor highlights every match at once, which is capped separately from
+/// the search response so one pathological file cannot flood the IPC payload.
+pub const MAX_EDITOR_SPANS: usize = MAX_TOTAL_MATCHES;
+
 /// History bounds. A record is kept whole even when it alone exceeds the byte
 /// cap, so the most recent edit is always undoable.
 pub const MAX_HISTORY_ENTRIES: usize = 100;
@@ -85,6 +89,15 @@ pub struct TextSearchResponse {
     pub truncated: bool,
 }
 
+/// UTF-16 span of one match. The editor highlights these; it does not need the
+/// context strings, so this stays cheap even for a match-dense file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchSpan {
+    pub start: usize,
+    pub end: usize,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TextFileContent {
@@ -97,6 +110,10 @@ pub struct TextFileContent {
     /// string for a file that can hold thousands of matches.
     #[serde(rename = "match")]
     pub selected: Option<TextMatch>,
+    /// Every match in the file, capped at [`MAX_EDITOR_SPANS`].
+    pub spans: Vec<MatchSpan>,
+    /// True when the file held more spans than the cap.
+    pub spans_truncated: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -677,13 +694,38 @@ pub fn read_text_file_at(
     };
     let selected = nth_match(&text, search, match_case, occurrence)
         .ok_or_else(|| "That match no longer exists. Search again.".to_string())?;
+    let byte_spans = find_match_byte_spans(&text, search, match_case);
+    let spans_truncated = byte_spans.len() > MAX_EDITOR_SPANS;
+    let spans = utf16_spans(&text, &byte_spans[..byte_spans.len().min(MAX_EDITOR_SPANS)])
+        .into_iter()
+        .map(|(start, end)| MatchSpan { start, end })
+        .collect();
     Ok(TextFileContent {
         path: rel_path.to_string(),
         content: text,
         size: meta.len(),
         mtime: webdav::get_metadata_mtime(&meta),
         selected: Some(selected),
+        spans,
+        spans_truncated,
     })
+}
+
+/// Deletes one regular text file from the local working copy. Removing a file
+/// is not part of the undo history, so the renderer confirms before calling;
+/// symlinks, directories, and non-text extensions are refused so a stale
+/// renderer path cannot delete something the wizard never showed.
+pub fn delete_text_file_at(root: &Path, rel_path: &str) -> Result<(), String> {
+    if !is_text_extension(rel_path) || !webdav::is_safe_relative_path(rel_path) {
+        return Err("Invalid file path.".to_string());
+    }
+    let path = webdav::safe_join_path(root, rel_path)?;
+    let meta = fs::symlink_metadata(&path)
+        .map_err(|e| format!("Could not inspect {rel_path}: {e}"))?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return Err(format!("{rel_path} is not a regular file."));
+    }
+    fs::remove_file(&path).map_err(|e| format!("Could not delete {rel_path}: {e}"))
 }
 
 #[derive(Debug)]
@@ -1188,6 +1230,56 @@ mod tests {
         let second = nth_match(text, "one", true, 1).unwrap();
         assert_eq!((second.start, second.column), (8, 9));
         assert!(nth_match(text, "one", true, 2).is_none());
+    }
+
+    #[test]
+    fn read_text_file_lists_every_match_span() {
+        let root = temp_root("read-spans");
+        write_file(&root, "file.txt", "one two one");
+        let content = read_text_file_at(&root, "file.txt", "one", true, 0).unwrap();
+        assert_eq!(
+            content.spans,
+            vec![
+                MatchSpan { start: 0, end: 3 },
+                MatchSpan { start: 8, end: 11 },
+            ]
+        );
+        assert!(!content.spans_truncated);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn delete_text_file_removes_a_regular_text_file() {
+        let root = temp_root("delete");
+        write_file(&root, "nested/gone.html", "<p>hi</p>");
+        delete_text_file_at(&root, "nested/gone.html").unwrap();
+        assert!(!root.join("nested/gone.html").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn delete_text_file_rejects_unsafe_paths_and_non_text_files() {
+        let root = temp_root("delete-invalid");
+        write_file(&root, "keep.txt", "keep");
+        write_file(&root, "photo.png", "keep");
+        assert!(delete_text_file_at(&root, "../keep.txt").is_err());
+        assert!(delete_text_file_at(&root, "photo.png").is_err());
+        assert!(delete_text_file_at(&root, "missing.txt").is_err());
+        assert!(root.join("keep.txt").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn delete_text_file_refuses_symlinks() {
+        use std::os::unix::fs::symlink;
+        let root = temp_root("delete-link");
+        write_file(&root, "real/target.txt", "keep");
+        symlink(root.join("real/target.txt"), root.join("link.txt")).unwrap();
+        let error = delete_text_file_at(&root, "link.txt").unwrap_err();
+        assert!(error.contains("not a regular file"));
+        assert!(root.join("real/target.txt").exists());
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]

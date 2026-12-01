@@ -33,6 +33,11 @@ export interface TextSearchResponse {
   truncated: boolean;
 }
 
+export interface MatchSpan {
+  start: number;
+  end: number;
+}
+
 export interface TextFileContent {
   path: string;
   content: string;
@@ -40,6 +45,10 @@ export interface TextFileContent {
   mtime: number | null;
   /** The occurrence the editor should preselect. */
   match: TextMatch | null;
+  /** Every match in the file, so the editor can highlight all of them. */
+  spans: MatchSpan[];
+  /** True when the backend capped `spans` for a very match-dense file. */
+  spansTruncated: boolean;
 }
 
 export interface ReplaceOutcome {
@@ -127,6 +136,50 @@ export function selectionSearchTerm(
   return term.length > 0 ? term : null;
 }
 
+/**
+ * Compact label for a position, e.g. `9:9` for line 9 column 9. The wizard
+ * shows it in the match gutter and the results header.
+ */
+export function formatLineColumn(line: number, column: number): string {
+  return `${line}:${column}`;
+}
+
+export interface HighlightSegment {
+  text: string;
+  kind: "plain" | "match" | "active";
+}
+
+/**
+ * Splits the editor content into plain and highlighted runs. `spans` is
+ * backend-ordered and non-overlapping; `activeStart` marks the preselected
+ * match so it can be drawn differently from the rest.
+ */
+export function highlightSegments(
+  content: string,
+  spans: readonly MatchSpan[],
+  activeStart: number | null,
+): HighlightSegment[] {
+  const segments: HighlightSegment[] = [];
+  let cursor = 0;
+  for (const span of spans) {
+    const start = Math.max(span.start, cursor);
+    const end = Math.min(span.end, content.length);
+    if (end <= start) continue;
+    if (start > cursor) {
+      segments.push({ text: content.slice(cursor, start), kind: "plain" });
+    }
+    segments.push({
+      text: content.slice(start, end),
+      kind: span.start === activeStart ? "active" : "match",
+    });
+    cursor = end;
+  }
+  if (cursor < content.length) {
+    segments.push({ text: content.slice(cursor), kind: "plain" });
+  }
+  return segments;
+}
+
 export function massReplaceLabel(totalMatches: number, fileCount: number): string {
   const matches = totalMatches === 1 ? "1 match" : `${totalMatches} matches`;
   const files = fileCount === 1 ? "1 file" : `${fileCount} files`;
@@ -145,6 +198,22 @@ export function updateResultsAfterReplace(
   const files = results.files
     .map((file) => (file.path === outcome.path ? { ...file, matches: outcome.matches } : file))
     .filter((file) => file.matches.length > 0);
+  return {
+    ...results,
+    files,
+    totalMatches: files.reduce((sum, file) => sum + file.matches.length, 0),
+  };
+}
+
+/**
+ * Applies a file deletion to the cached results: the row disappears and the
+ * total is recomputed so the header and mass-replace confirmation stay honest.
+ */
+export function removeFileFromResults(
+  results: TextSearchResponse,
+  path: string,
+): TextSearchResponse {
+  const files = results.files.filter((file) => file.path !== path);
   return {
     ...results,
     files,

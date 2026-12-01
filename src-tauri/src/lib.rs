@@ -720,6 +720,23 @@ async fn read_text_file(
     .map_err(|e| format!("Task execution error: {e}"))?
 }
 
+/// Deletes one file the results list shows. There is no undo for a delete, so
+/// the renderer confirms first.
+#[tauri::command]
+async fn delete_text_file(
+    app: tauri::AppHandle,
+    subdir: String,
+    rel_path: String,
+    target_subdir: Option<String>,
+) -> Result<(), String> {
+    let root = local_text_root(&app, &subdir, target_subdir)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        text_search::delete_text_file_at(&root, &rel_path)
+    })
+    .await
+    .map_err(|e| format!("Task execution error: {e}"))?
+}
+
 /// Replaces one occurrence and records the exact before/after bytes in the
 /// backend undo history.
 #[tauri::command]
@@ -912,6 +929,7 @@ pub fn run() {
             clear_webdav_cache,
             search_text_files,
             read_text_file,
+            delete_text_file,
             replace_text_at,
             replace_text_all,
             undo_text_edit,
