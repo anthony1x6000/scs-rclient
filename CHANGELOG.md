@@ -1,5 +1,12 @@
 # Changelog
 
+## One Horizontal Edge For The Whole Window
+
+- **AppFrame Owns The Inset**: The window body now wraps its stacked rows in a single frame that carries the second padding step. Action buttons, the transfer strip, the console buttons and output, inline exclusion panels, the directory picker, and the credential row all begin at the same x on both sides instead of each row deciding for itself.
+- **Rows Stop Insetting Themselves**: The action list, console rows, inline panels, directory row, and the transfer strip dropped their own outer horizontal padding or margin, so the edge exists in one place and cannot drift row by row.
+- **Documented Contract**: `docs/ui-layout.md` states the rule — the frame owns the edge, rows only pad inside their own box — with the progress-strip regression as the worked example.
+- **Tests**: Vitest renders the frame and asserts it carries the horizontal inset and keeps its rows inside.
+
 ## Progress Strip Fits the Window
 
 - **Aligned With the Rest of the UI**: The transfer strip above the console used to start at the window gutter while every neighbouring row — action buttons, console output, directory picker — is inset one step further, so the bar and its border stuck out on both sides. It now carries the same horizontal inset and lines up with them. The finished/failed strip gets the same treatment.

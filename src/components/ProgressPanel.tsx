@@ -23,7 +23,7 @@ export default function ProgressPanel({ progress }: ProgressPanelProps) {
       <div
         role="status"
         aria-live="polite"
-        className={`mx-2 shrink-0 mb-1 px-2 py-1.5 border text-[11px] flex items-baseline justify-between gap-3 ${
+        className={`shrink-0 mb-1 px-2 py-1.5 border text-[11px] flex items-baseline justify-between gap-3 ${
           progress.failed
             ? "border-red-500/50 bg-red-950/30 text-red-300"
             : "border-emerald-500/40 bg-emerald-950/25 text-emerald-200"
@@ -50,7 +50,7 @@ export default function ProgressPanel({ progress }: ProgressPanelProps) {
     <div
       role="status"
       aria-live="polite"
-      className="mx-2 shrink-0 mb-1 px-2 py-1.5 border border-white/15 bg-black/30 text-white"
+      className="shrink-0 mb-1 px-2 py-1.5 border border-white/15 bg-black/30 text-white"
     >
       <div className="flex items-baseline justify-between gap-3 text-[11px]">
         <span className="truncate">

@@ -143,7 +143,8 @@ export function RcloneActions({
   };
 
   return (
-    <div className="p-2">
+    // Horizontal inset comes from AppFrame; this only keeps the top/bottom air.
+    <div className="py-2">
       <ul className="grid grid-cols-2 gap-2 list-none m-0 p-0">
         {ACTIONS.map((action, index) => {
           const isReview = action.id === "check";

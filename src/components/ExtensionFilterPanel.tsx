@@ -130,7 +130,7 @@ export function ExtensionFilterPanel({ mode, selectedSubdir }: ExtensionFilterPa
   const dirDisabled = saving || !snapshot || !selectedSubdir.trim();
 
   return (
-    <div id={panelId} className="px-2 pb-1 text-xs text-white">
+    <div id={panelId} className="pb-1 text-xs text-white">
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor={inputId} className="text-gray-300 font-light select-none">
           {MODE_LABEL[mode]}:
