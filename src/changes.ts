@@ -67,6 +67,20 @@ export function changeKind(entry: ChangeEntry): ChangeKind {
   return "metadata";
 }
 
+/**
+ * Rows the review lists at all. Timestamp-only edits are hidden unless the
+ * caller asks for them: a local copy whose mtime was rewritten by a download,
+ * checkout, or file copy would otherwise flag every same-size file as modified
+ * even though the bytes match.
+ */
+export function applyMetadataPolicy(
+  entries: readonly ChangeEntry[],
+  checkMetadata: boolean,
+): ChangeEntry[] {
+  if (checkMetadata) return [...entries];
+  return entries.filter((entry) => changeKind(entry) !== "metadata");
+}
+
 export function filterChangeEntries(
   entries: readonly ChangeEntry[],
   filter: ChangeFilter,
