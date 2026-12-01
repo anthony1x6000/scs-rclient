@@ -216,7 +216,7 @@ export function ExcludeFolderSelect({ subdir }: ExcludeFolderSelectProps) {
   const rootOpen = expanded.has("");
 
   return (
-    <div id="scs-exclude-folder-select" className="px-2 pb-1 text-xs text-white">
+    <div id="scs-exclude-folder-select" className="pb-1 text-xs text-white">
       <p className="mt-1 text-[10px] text-gray-400 font-light">
         Tick remote folders to exclude for{" "}
         <span className="font-mono">{ready ? subdir || "…" : "…"}</span>. Sizes

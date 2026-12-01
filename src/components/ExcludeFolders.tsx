@@ -98,7 +98,7 @@ export function ExcludeFolders({ subdir }: ExcludeFoldersProps) {
   };
 
   return (
-    <div id="scs-exclude-folders" className="px-2 pb-1 text-xs text-white">
+    <div id="scs-exclude-folders" className="pb-1 text-xs text-white">
       <div className="flex flex-wrap items-center gap-2">
         <label
           htmlFor="scs-exclude-folder-input"

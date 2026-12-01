@@ -75,7 +75,7 @@ export function RcloneConsole({ logs, onClear, onOpenFolder, onSearchReplace, se
 
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-hidden logs-pane">
-      <div className="flex flex-wrap gap-2 px-2 pb-1 text-xs">
+      <div className="flex flex-wrap gap-2 pb-1 text-xs">
         <button
           type="button"
           onClick={() => setFollow((f) => !f)}
@@ -161,7 +161,7 @@ export function RcloneConsole({ logs, onClear, onOpenFolder, onSearchReplace, se
         <ExtensionFilterPanel key={selectedSubdir} mode="blacklist" selectedSubdir={selectedSubdir} />
       )}
       <label className="sr-only" htmlFor="scs-console">WebDAV console output</label>
-      <div ref={wrapRef} className="relative flex-1 min-h-0 flex flex-col overflow-hidden px-2 pb-1">
+      <div ref={wrapRef} className="relative flex-1 min-h-0 flex flex-col overflow-hidden pb-1">
         {/* top fade */}
         <div
           aria-hidden
@@ -180,7 +180,7 @@ export function RcloneConsole({ logs, onClear, onOpenFolder, onSearchReplace, se
         {/* bottom fade */}
         <div
           aria-hidden
-          className={`pointer-events-none absolute inset-x-2 bottom-1 h-6 bg-gradient-to-t from-black/40 to-transparent transition-opacity duration-200 z-10 ${hasOverflow && !atBottom ? "opacity-100" : "opacity-0"}`}
+          className={`pointer-events-none absolute inset-x-0 bottom-1 h-6 bg-gradient-to-t from-black/40 to-transparent transition-opacity duration-200 z-10 ${hasOverflow && !atBottom ? "opacity-100" : "opacity-0"}`}
         />
       </div>
     </div>
