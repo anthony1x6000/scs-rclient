@@ -237,6 +237,17 @@ jobs:
             gh pr create --base main --head chore/readme-screenshot \
               --title "docs: refresh README screenshot" \
               --body "Automated refresh of \`docs/screenshot.png\` from [run ${GITHUB_RUN_ID}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})."
+            existing="$(gh pr list --head chore/readme-screenshot --state open --json number --jq '.[0].number')"
           else
             echo "Refresh PR #${existing} updated."
           fi
+          # This PR is generated, never reviewed by hand, and main requires an
+          # up-to-date branch: without armed auto-merge it parks BEHIND after
+          # the next merge and sits there. Arm it here so a green refresh
+          # merges itself exactly like the Dependabot PRs.
+          if [ -z "${existing:-}" ]; then
+            echo "::error::could not resolve the refresh PR number"
+            exit 1
+          fi
+          gh pr merge "$existing" --merge --auto \
+            || echo "::warning::auto-merge was not armed on #${existing}; merging it manually."
