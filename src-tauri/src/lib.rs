@@ -940,3 +940,74 @@ pub fn run() {
         .expect("error while running tauri application");
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+
+    fn temp_mount(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("scs-rclient-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp mount");
+        dir
+    }
+
+    fn cleanup(dir: &Path) {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn retain_existing_subdirs_keeps_only_directories_on_disk() {
+        let base = temp_mount("retain-existing");
+        std::fs::create_dir_all(base.join("keep")).unwrap();
+        std::fs::create_dir_all(base.join("term/2024")).unwrap();
+        std::fs::write(base.join("notes.txt"), b"not a dir").unwrap();
+
+        let kept = retain_existing_subdirs(
+            &base,
+            vec![
+                "keep".to_string(),
+                "missing".to_string(),
+                "term/2024".to_string(),
+                "term/2023".to_string(),
+                "notes.txt".to_string(),
+            ],
+        );
+
+        assert_eq!(kept, vec!["keep".to_string(), "term/2024".to_string()]);
+        cleanup(&base);
+    }
+
+    #[test]
+    fn retain_existing_subdirs_rejects_entries_that_escape_the_mount() {
+        let base = temp_mount("retain-escape");
+        std::fs::create_dir_all(base.join("keep")).unwrap();
+
+        let kept = retain_existing_subdirs(
+            &base,
+            vec![
+                "../keep".to_string(),
+                "/etc".to_string(),
+                "a\\b".to_string(),
+                ".".to_string(),
+                "  ".to_string(),
+                "keep".to_string(),
+            ],
+        );
+
+        assert_eq!(kept, vec!["keep".to_string()]);
+        cleanup(&base);
+    }
+
+    #[test]
+    fn retain_existing_subdirs_empties_a_missing_mount() {
+        let base = temp_mount("retain-missing");
+        let absent = base.join("does-not-exist");
+
+        let kept = retain_existing_subdirs(&absent, vec!["a".to_string(), "b".to_string()]);
+
+        assert!(kept.is_empty());
+        cleanup(&base);
+    }
+}
+
