@@ -1,5 +1,13 @@
 # Changelog
 
+## Subdirectory Clear and Mount Sync
+
+- **Clear All**: Settings now has a Clear All button that removes every saved subdirectory and clears the current selection and bulk ticks, so the next action starts from an empty list.
+- **Sync to Mount**: Sync to mount re-checks each saved subdirectory against the local mount directory and drops the ones that no longer exist on disk. It only removes — a folder on disk that was never saved is not added — and it reports the outcome ("Removed N", or "Already in sync").
+- **Selection Follows**: A cleared or synced-away folder is unselected in the same write, and the folder dropdown refreshes immediately instead of showing entries the mount no longer has.
+- **Backend**: The new `retain_existing_local_subdirs` command resolves the mount dir with the same containment rules as transfers, rejects absolute/traversal/backslash entries, and requires each kept entry to still be a directory.
+- **Tests**: Vitest covers the kept/removed partition (order, missing mount, no imports from disk); Rust unit tests cover existing, nested, file-not-a-directory, escaping, and missing-mount entries.
+
 ## One Horizontal Edge For The Whole Window
 
 - **AppFrame Owns The Inset**: The window body now wraps its stacked rows in a single frame that carries the second padding step. Action buttons, the transfer strip, the console buttons and output, inline exclusion panels, the directory picker, and the credential row all begin at the same x on both sides instead of each row deciding for itself.

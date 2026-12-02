@@ -22,11 +22,13 @@ import {
 interface DropdownProps {
   onSelect?: (item: string) => void;
   onBulkChange?: (ticks: string[]) => void;
+  /** Bump to re-read the stored list after Settings clears or syncs it. */
+  reloadKey?: number;
 }
 
 const ROW_H = 34; // px approx per row (py5 + text-sm)
 
-function Dropdown({ onSelect, onBulkChange }: DropdownProps) {
+function Dropdown({ onSelect, onBulkChange, reloadKey = 0 }: DropdownProps) {
   const [items, setItems] = useState<string[]>([]);
   const [bulkTicks, setBulkTicks] = useState<string[]>([]);
   const [presets, setPresets] = useState<BulkPreset[]>([]);
@@ -64,14 +66,15 @@ function Dropdown({ onSelect, onBulkChange }: DropdownProps) {
         setBulkTicks(normalizedTicks);
         setSelectedItem(savedSelected);
         setPresets(savedPresets);
-        if (savedSelected) onSelectRef.current?.(savedSelected);
+        // Always report, including an empty selection a Settings clear left behind.
+        onSelectRef.current?.(savedSelected);
         onBulkChangeRef.current?.(normalizedTicks);
       } catch (e) {
         console.error("Failed to load subdirectories settings:", e);
       }
     }
     loadStoredSettings();
-  }, []);
+  }, [reloadKey]);
 
   useEffect(() => {
     if (isOpen) inputRef.current?.focus();

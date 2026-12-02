@@ -78,6 +78,40 @@ fn contained_string(base: &std::path::Path, joined: &std::path::Path) -> Result<
     Ok(joined.to_string_lossy().to_string())
 }
 
+/// Keeps the stored subdirectories that still exist as directories under
+/// `base`, preserving stored order. Entries failing the same validation a
+/// transfer path gets (absolute, traversal, backslashes) are dropped rather
+/// than failing the sync, so one poisoned entry cannot block the rest.
+fn retain_existing_subdirs(base: &std::path::Path, subdirs: Vec<String>) -> Vec<String> {
+    subdirs
+        .into_iter()
+        .filter(|sub| {
+            let trimmed = sub.trim();
+            if trimmed.is_empty() {
+                return false;
+            }
+            join_contained(base, trimmed)
+                .map(|path| path.is_dir())
+                .unwrap_or(false)
+        })
+        .collect()
+}
+
+/// The subset of `subdirs` that still exists as a directory under the mount
+/// dir. Backs Settings → Sync to mount.
+#[tauri::command]
+fn retain_existing_local_subdirs(
+    app: tauri::AppHandle,
+    target_subdir: Option<String>,
+    subdirs: Vec<String>,
+) -> Result<Vec<String>, String> {
+    let mount_dir = get_mount_dir(app, target_subdir)?;
+    Ok(retain_existing_subdirs(
+        std::path::Path::new(&mount_dir),
+        subdirs,
+    ))
+}
+
 #[tauri::command]
 fn get_mount_dir(app: tauri::AppHandle, target_subdir: Option<String>) -> Result<String, String> {
     if let Some(subdir) = target_subdir {
@@ -915,6 +949,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_mount_dir,
+            retain_existing_local_subdirs,
             open_local_dir,
             save_credentials,
             get_credentials,
@@ -940,3 +975,73 @@ pub fn run() {
         .expect("error while running tauri application");
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+
+    fn temp_mount(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("scs-rclient-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp mount");
+        dir
+    }
+
+    fn cleanup(dir: &Path) {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn retain_existing_subdirs_keeps_only_directories_on_disk() {
+        let base = temp_mount("retain-existing");
+        std::fs::create_dir_all(base.join("keep")).unwrap();
+        std::fs::create_dir_all(base.join("term/2024")).unwrap();
+        std::fs::write(base.join("notes.txt"), b"not a dir").unwrap();
+
+        let kept = retain_existing_subdirs(
+            &base,
+            vec![
+                "keep".to_string(),
+                "missing".to_string(),
+                "term/2024".to_string(),
+                "term/2023".to_string(),
+                "notes.txt".to_string(),
+            ],
+        );
+
+        assert_eq!(kept, vec!["keep".to_string(), "term/2024".to_string()]);
+        cleanup(&base);
+    }
+
+    #[test]
+    fn retain_existing_subdirs_rejects_entries_that_escape_the_mount() {
+        let base = temp_mount("retain-escape");
+        std::fs::create_dir_all(base.join("keep")).unwrap();
+
+        let kept = retain_existing_subdirs(
+            &base,
+            vec![
+                "../keep".to_string(),
+                "/etc".to_string(),
+                "a\\b".to_string(),
+                ".".to_string(),
+                "  ".to_string(),
+                "keep".to_string(),
+            ],
+        );
+
+        assert_eq!(kept, vec!["keep".to_string()]);
+        cleanup(&base);
+    }
+
+    #[test]
+    fn retain_existing_subdirs_empties_a_missing_mount() {
+        let base = temp_mount("retain-missing");
+        let absent = base.join("does-not-exist");
+
+        let kept = retain_existing_subdirs(&absent, vec!["a".to_string(), "b".to_string()]);
+
+        assert!(kept.is_empty());
+        cleanup(&base);
+    }
+}
