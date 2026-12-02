@@ -33,23 +33,26 @@ test("the committed fleet passes validation", () => {
   }
 });
 
-test("the committed fleet runs HungerG, Hy4 Flash Free, and Iceman Contributor Free", () => {
-  // https://opencode.ai/inference/go/v1/models advertises all three on the
-  // OpenAI-compatible chat endpoint.
+test("the committed fleet is exactly the models the gateway still serves", () => {
+  // https://opencode.ai/inference/go/v1/models is the source of truth. Retired
+  // entries stay out of the fleet instead of being called and abstaining.
   const fleet = JSON.parse(fs.readFileSync(".github/ai-review-models.json", "utf8"));
-  assert.deepEqual(fleet.map((entry) => entry.model).sort(), [
-    "hungerg-free",
-    "hy4-flash-free",
-    "iceman-contributor-free"
-  ]);
+  assert.deepEqual(fleet.map((entry) => entry.model), ["iceman-contributor-free"]);
   for (const entry of fleet) {
     assert.equal(entry.endpoint, "https://opencode.ai/inference/go/openai/v1/chat/completions");
     assert.equal(entry.apiKeyEnv, "OCG_KEY");
     assert.equal(entry.sessionHeader, true);
   }
-  assert.equal(fleet.find((entry) => entry.model === "hungerg-free").maxTokens, 65536);
-  assert.equal(fleet.find((entry) => entry.model === "hy4-flash-free").maxTokens, 65536);
   assert.equal(fleet.find((entry) => entry.model === "iceman-contributor-free").maxTokens, 131072);
+});
+
+test("retired free models are not called by the reviewer fleet", () => {
+  // hy4-flash-free and hungerg-free dropped off the gateway list: hy4-flash
+  // exists without the free tier, and hungerg is gone entirely.
+  const fleet = JSON.parse(fs.readFileSync(".github/ai-review-models.json", "utf8"));
+  const ids = fleet.map((entry) => entry.model);
+  assert.ok(!ids.includes("hy4-flash-free"), "hy4-flash-free is retired");
+  assert.ok(!ids.includes("hungerg-free"), "hungerg-free is retired");
 });
 
 test("security review runs the whole fleet instead of narrowing to one model", () => {
