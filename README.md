@@ -77,6 +77,14 @@ Standalone release binaries are also available from [GitHub Releases](https://gi
 - **Linux**: AppImage, DEB, RPM, Flatpak
 - **Windows**: Portable EXE, Icon-free portable EXE, Installer EXE
 
+## Search and replace
+
+The **Search & replace** button in the console row opens a find and replace dialog for the local working copy. It starts in the subdirectory selected in the folder picker.
+
+The scan covers text files only. Excluded folders, symlinks, binary files, and files over 2 MiB are skipped.
+
+Pick Ignore case or Match case, then step through the matches. Enter replaces the current match and moves to the next one, Alt+S skips it, and Alt+Enter replaces every match after a confirmation. Ctrl+Z undoes a replace or a whole batch, and Ctrl+Y redoes it.
+
 ## Security
 
 This project is audited with the [Cloudflare security-audit skill](https://github.com/cloudflare/security-audit-skill). Confirmed findings are fixed before the release that ships them. Recent passes hardened WebDAV listing and download handling against hostile or compromised servers (cancel- and deadline-bounded listing bodies, bounded derived folder state, and capped local path depth), and bounded the metadata and listing cache read from those servers (checked date and size arithmetic, a byte-capped cache read, and fail-closed cache entries).
