@@ -1,5 +1,11 @@
 # Changelog
 
+## Console Bar Fills the Pane Width
+
+- **Full-Width Control Row**: Pause follow, Clear, Copy, Open folder, Search & replace, and the exclusion/extension controls now stretch so the row spans the console pane, ending where the progress strip and console output do instead of at the last button's content.
+- **Wrapping Still Fills**: Buttons wrap by a shared minimum width and then share the free space of their own row, so a narrow window still fills edge to edge instead of leaving a leftover button and empty space on the right.
+- **Tests**: Vitest renders the console and asserts every control stays inside the fill-width row.
+
 ## Subdirectory Clear and Mount Sync
 
 - **Clear All**: Settings now has a Clear All button that removes every saved subdirectory and clears the current selection and bulk ticks, so the next action starts from an empty list.
