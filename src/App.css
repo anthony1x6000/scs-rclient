@@ -55,6 +55,14 @@ body {
     mask-image: linear-gradient(to top, transparent, black 18px);
     -webkit-mask-image: linear-gradient(to top, transparent, black 18px);
   }
+  /* Console control bar: the Tailwind row already wraps; this lets each
+     button grow, so a line always ends at the pane's right edge. The 8rem
+     basis decides when a button wraps to the next line, and the grow step
+     hands the line's spare width evenly to the buttons on it. */
+  .console-button-bar > button {
+    flex: 1 1 8rem;
+    min-width: 0;
+  }
 }
 
 button, input, textarea, select {

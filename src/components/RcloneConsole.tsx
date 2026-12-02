@@ -75,7 +75,7 @@ export function RcloneConsole({ logs, onClear, onOpenFolder, onSearchReplace, se
 
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-hidden logs-pane">
-      <div className="flex flex-wrap gap-2 pb-1 text-xs">
+      <div className="console-button-bar flex flex-wrap gap-2 pb-1 text-xs">
         <button
           type="button"
           onClick={() => setFollow((f) => !f)}
