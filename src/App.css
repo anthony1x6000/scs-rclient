@@ -9,6 +9,7 @@ body {
 
 @theme {
   --font-sans: "Roboto", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 
 @layer base {
