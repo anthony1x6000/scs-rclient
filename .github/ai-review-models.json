@@ -1,24 +1,5 @@
 [
   {
-    "id": "opencode-go-hy4-flash",
-    "model": "hy4-flash-free",
-    "endpoint": "https://opencode.ai/inference/go/openai/v1/chat/completions",
-    "apiKeyEnv": "OCG_KEY",
-    "sessionHeader": true,
-    "reasoningEffort": "high",
-    "maxTokens": 65536,
-    "timeoutMs": 480000
-  },
-  {
-    "id": "opencode-go-hungerg",
-    "model": "hungerg-free",
-    "endpoint": "https://opencode.ai/inference/go/openai/v1/chat/completions",
-    "apiKeyEnv": "OCG_KEY",
-    "sessionHeader": true,
-    "maxTokens": 65536,
-    "timeoutMs": 480000
-  },
-  {
     "id": "opencode-go-iceman",
     "model": "iceman-contributor-free",
     "endpoint": "https://opencode.ai/inference/go/openai/v1/chat/completions",
