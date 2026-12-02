@@ -78,6 +78,40 @@ fn contained_string(base: &std::path::Path, joined: &std::path::Path) -> Result<
     Ok(joined.to_string_lossy().to_string())
 }
 
+/// Keeps the stored subdirectories that still exist as directories under
+/// `base`, preserving stored order. Entries failing the same validation a
+/// transfer path gets (absolute, traversal, backslashes) are dropped rather
+/// than failing the sync, so one poisoned entry cannot block the rest.
+fn retain_existing_subdirs(base: &std::path::Path, subdirs: Vec<String>) -> Vec<String> {
+    subdirs
+        .into_iter()
+        .filter(|sub| {
+            let trimmed = sub.trim();
+            if trimmed.is_empty() {
+                return false;
+            }
+            join_contained(base, trimmed)
+                .map(|path| path.is_dir())
+                .unwrap_or(false)
+        })
+        .collect()
+}
+
+/// The subset of `subdirs` that still exists as a directory under the mount
+/// dir. Backs Settings → Sync to mount.
+#[tauri::command]
+fn retain_existing_local_subdirs(
+    app: tauri::AppHandle,
+    target_subdir: Option<String>,
+    subdirs: Vec<String>,
+) -> Result<Vec<String>, String> {
+    let mount_dir = get_mount_dir(app, target_subdir)?;
+    Ok(retain_existing_subdirs(
+        std::path::Path::new(&mount_dir),
+        subdirs,
+    ))
+}
+
 #[tauri::command]
 fn get_mount_dir(app: tauri::AppHandle, target_subdir: Option<String>) -> Result<String, String> {
     if let Some(subdir) = target_subdir {
@@ -915,6 +949,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_mount_dir,
+            retain_existing_local_subdirs,
             open_local_dir,
             save_credentials,
             get_credentials,
@@ -1010,4 +1045,3 @@ mod tests {
         cleanup(&base);
     }
 }
-

@@ -24,6 +24,7 @@ function App() {
   const [selectedSubdir, setSelectedSubdir] = useState<string>("");
   const [bulkTicks, setBulkTicks] = useState<string[]>([]);
   const [showSettings, setShowSettings] = useState<boolean>(false);
+  const [subdirsRevision, setSubdirsRevision] = useState<number>(0);
   const [reviewOpen, setReviewOpen] = useState<boolean>(false);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [logs, setLogs] = useState<string>("");
@@ -134,7 +135,11 @@ function App() {
           <div className="shrink-0 text-white flex flex-col gap-2 w-full">
             <div className="directory-pane font-light hide-on-short-height">
               <div className="flex items-baseline justify-between gap-4 w-full min-w-0">
-                <Dropdown onSelect={setSelectedSubdir} onBulkChange={setBulkTicks} />
+                <Dropdown
+                  onSelect={setSelectedSubdir}
+                  onBulkChange={setBulkTicks}
+                  reloadKey={subdirsRevision}
+                />
                 <div
                   className="italic truncate shrink-[9999] min-w-0 ml-auto"
                   title="a subdirectory of your WebDAV drive"
@@ -165,6 +170,7 @@ function App() {
                   onClose={() => setShowSettings(false)}
                   targetSubdir={targetSubdir}
                   onTargetSubdirChange={handleTargetSubdirChange}
+                  onSubdirectoriesChanged={() => setSubdirsRevision((n) => n + 1)}
                 />
               )}
             </div>

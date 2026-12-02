@@ -1,5 +1,7 @@
 import { load, type Store } from "@tauri-apps/plugin-store";
+import { normalizeBulkSelection } from "./bulk";
 import type { BulkPreset } from "./bulkPresets";
+import { partitionSubdirsByExistence, type SubdirSyncResult } from "./subdirSync";
 import {
   excludedFoldersFor,
   exclusionScopeKey,
@@ -417,4 +419,41 @@ export async function loadAppSettings(): Promise<{
 export async function clearWebDAVCache(): Promise<void> {
   const { invoke } = await import("@tauri-apps/api/core");
   await invoke("clear_webdav_cache");
+}
+
+/**
+ * Reconciles the saved subdirectories with the directories that exist under
+ * the mount dir. A selection or bulk tick pointing at a removed folder is
+ * cleared in the same write, so no action can target a directory the user just
+ * deleted.
+ */
+export async function syncSubdirectoriesToMount(
+  targetSubdir?: string,
+): Promise<SubdirSyncResult> {
+  const stored = await getSubdirectories();
+  if (stored.length === 0) return { kept: [], removed: [] };
+
+  const { invoke } = await import("@tauri-apps/api/core");
+  const existing = await invoke<string[]>("retain_existing_local_subdirs", {
+    targetSubdir: targetSubdir?.trim() ? targetSubdir : undefined,
+    subdirs: stored,
+  });
+
+  const result = partitionSubdirsByExistence(stored, existing);
+  if (result.removed.length === 0) return result;
+
+  const [selected, ticks] = await Promise.all([getSelectedSubdir(), getBulkSelection()]);
+  await Promise.all([
+    setSubdirectories(result.kept),
+    setSelectedSubdir(result.kept.includes(selected) ? selected : ""),
+    setBulkSelection(normalizeBulkSelection(result.kept, ticks)),
+  ]);
+  return result;
+}
+
+/** Removes every saved subdirectory and clears the selection that pointed at one. */
+export async function clearSubdirectories(): Promise<number> {
+  const count = (await getSubdirectories()).length;
+  await Promise.all([setSubdirectories([]), setSelectedSubdir(""), setBulkSelection([])]);
+  return count;
 }
