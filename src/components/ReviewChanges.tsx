@@ -190,7 +190,7 @@ export default function ReviewChanges({
       >
         <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/15 px-3 py-2">
           <div className="min-w-0">
-            <h2 className="text-sm font-medium">Review changes</h2>
+            <h2 className="text-sm">Review changes</h2>
             <p className="truncate text-[10px] text-gray-400">
               {subdir ? `${subdir}/` : "mount root"}
               {summary !== null && ` · ${summary}`}
