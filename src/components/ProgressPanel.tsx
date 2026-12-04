@@ -29,9 +29,7 @@ export default function ProgressPanel({ progress }: ProgressPanelProps) {
             : "border-emerald-500/40 bg-emerald-950/25 text-emerald-200"
         }`}
       >
-        <span className="font-medium">
-          {progress.failed ? "Operation failed" : "Finished"}
-        </span>
+        <span>{progress.failed ? "Operation failed" : "Finished"}</span>
         <span className="truncate opacity-80">
           {progress.failed
             ? "See the console for the failing file."

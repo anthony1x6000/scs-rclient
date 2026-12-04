@@ -16,6 +16,20 @@ body {
   body {
     @apply font-light;
   }
+
+  /* The UI never renders bold: elements that are bold by default inherit the
+     surrounding light weight instead. */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  strong,
+  b,
+  th {
+    font-weight: inherit;
+  }
 }
 
 @layer utilities {

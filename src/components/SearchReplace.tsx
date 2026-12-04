@@ -748,7 +748,7 @@ function SearchReplacePanel({
       >
         <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/15 px-3 py-2">
           <div className="min-w-0">
-            <h2 className="text-sm font-medium">Search and replace</h2>
+            <h2 className="text-sm">Search and replace</h2>
             <p className="truncate text-[10px] text-gray-400">
               {subdir ? `${subdir}/` : "mount root"}
               {results !== null && ` · ${plural(results.scannedFiles, "text file")} scanned`}

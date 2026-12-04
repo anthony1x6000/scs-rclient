@@ -426,7 +426,7 @@ function Dropdown({ onSelect, onBulkChange, reloadKey = 0 }: DropdownProps) {
                         aria-label={`Remove ${item}`}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => handleDeleteItem(item)}
-                        className="shrink-0 bg-transparent border-none py-[5px] px-[10px] cursor-pointer text-xs text-red-400 hover:text-red-300 font-bold"
+                        className="shrink-0 bg-transparent border-none py-[5px] px-[10px] cursor-pointer text-xs text-red-400 hover:text-red-300"
                       >
                         ×
                       </button>
@@ -466,7 +466,7 @@ function Dropdown({ onSelect, onBulkChange, reloadKey = 0 }: DropdownProps) {
                             aria-label={`Remove preset ${label}`}
                             onMouseDown={(e) => e.preventDefault()}
                             onClick={() => handleDeletePreset(preset)}
-                            className="shrink-0 bg-transparent border-none py-[5px] px-[10px] cursor-pointer text-xs text-red-400 hover:text-red-300 font-bold"
+                            className="shrink-0 bg-transparent border-none py-[5px] px-[10px] cursor-pointer text-xs text-red-400 hover:text-red-300"
                           >
                             ×
                           </button>
