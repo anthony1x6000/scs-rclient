@@ -1,44 +1,98 @@
 [
   {
-    "width": 640,
-    "height": 480,
-    "url": "https://tboake.com/gallery/pearson_complete/DSCN0985_resize.JPG",
-    "opacity": 0.6
-  },
-  {
-    "width": 640,
-    "height": 480,
-    "url": "https://tboake.com/gallery/pearson_complete/DSCN0868_resize.JPG",
-    "opacity": 0.6
-  },
-  {
-    "width": 1920,
-    "height": 1080,
+    "width": 1600,
+    "height": 1200,
     "url": "https://upload.wikimedia.org/wikipedia/commons/2/20/Pearson_International.JPG",
     "opacity": 0.8
   },
   {
-    "width": 1920,
-    "height": 1080,
+    "width": 1600,
+    "height": 1200,
     "url": "https://upload.wikimedia.org/wikipedia/commons/5/54/Pearson_International_walkway.JPG",
     "opacity": 0.8
   },
   {
-    "width": 640,
-    "height": 480,
-    "url": "https://ia800604.us.archive.org/BookReader/BookReaderImages.php?zip=/31/items/loud-paper-vol.-4-iss.-3/Loud%20Paper_Vol.4%20Iss.3_jp2.zip&file=Loud%20Paper_Vol.4%20Iss.3_jp2/Loud%20Paper_Vol.4%20Iss.3_0012.jp2&id=loud-paper-vol.-4-iss.-3&scale=2&rotate=0",
-    "opacity": 0.5
+    "width": 1920,
+    "height": 1286,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/37/Interior_of_Toronto_Pearson_International_Airport_Terminal_1_wider_view.jpg/1920px-Interior_of_Toronto_Pearson_International_Airport_Terminal_1_wider_view.jpg",
+    "opacity": 0.8
   },
   {
-    "width": 1024,
+    "width": 1920,
+    "height": 1282,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7a/Toronto_ON_Airport_Lester-B-Pearson_Terminal-3_2022-09-19.jpg/1920px-Toronto_ON_Airport_Lester-B-Pearson_Terminal-3_2022-09-19.jpg",
+    "opacity": 0.8
+  },
+  {
+    "width": 1920,
+    "height": 1080,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/84/Toronto_Pearson_Airport_%28Highway_View%29.jpg/1920px-Toronto_Pearson_Airport_%28Highway_View%29.jpg",
+    "opacity": 0.8
+  },
+  {
+    "width": 1152,
+    "height": 864,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/510_Streetcar_Parked_at_Union_Station_in_Toronto.jpg",
+    "opacity": 0.8
+  },
+  {
+    "width": 2816,
+    "height": 2112,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/f/f9/BaggageCarousel.jpg",
+    "opacity": 0.8
+  },
+  {
+    "width": 2560,
+    "height": 1920,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/LINK_Train_Interior.jpg",
+    "opacity": 0.8
+  },
+  {
+    "width": 1242,
     "height": 768,
-    "url": "https://ia800604.us.archive.org/BookReader/BookReaderImages.php?zip=/31/items/loud-paper-vol.-4-iss.-3/Loud%20Paper_Vol.4%20Iss.3_jp2.zip&file=Loud%20Paper_Vol.4%20Iss.3_jp2/Loud%20Paper_Vol.4%20Iss.3_0010.jp2&id=loud-paper-vol.-4-iss.-3&scale=2&rotate=0",
-    "opacity": 0.5
+    "url": "https://upload.wikimedia.org/wikipedia/commons/1/16/LINKatPearsonViscount.jpg",
+    "opacity": 0.8
   },
   {
-    "width": 640,
-    "height": 480,
-    "url": "https://ia800604.us.archive.org/BookReader/BookReaderImages.php?zip=/31/items/loud-paper-vol.-4-iss.-3/Loud%20Paper_Vol.4%20Iss.3_jp2.zip&file=Loud%20Paper_Vol.4%20Iss.3_jp2/Loud%20Paper_Vol.4%20Iss.3_0013.jp2&id=loud-paper-vol.-4-iss.-3&scale=2&rotate=0",
-    "opacity": 0.5
+    "width": 2560,
+    "height": 1920,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/c/cf/Pearson_T3_LINK_Station.jpg",
+    "opacity": 0.8
+  },
+  {
+    "width": 3648,
+    "height": 2736,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/a/a8/Taxiways_outside_Terminal_3%2C_Pearson_International_Airport_-d_%288061199533%29.jpg",
+    "opacity": 0.8
+  },
+  {
+    "width": 1600,
+    "height": 1200,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Union_Station_grand_hall_3.jpg",
+    "opacity": 0.8
+  },
+  {
+    "width": 2816,
+    "height": 1880,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/4/42/Lake_Shore_Limited_at_Albany-Rensselaer%2C_June_2008.jpg",
+    "opacity": 0.8
+  },
+  {
+    "width": 2592,
+    "height": 1944,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/d/dc/Go_Go_Go_train_%282310897762%29.jpg",
+    "opacity": 0.8
+  },
+  {
+    "width": 2000,
+    "height": 1325,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/3/3a/VIA_6524_FP9_in_Toronto_Union_Station_in_September_1979_%2834570568610%29.jpg",
+    "opacity": 0.8
+  },
+  {
+    "width": 600,
+    "height": 400,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/a/a4/Kitchener_bus_terminal_-a.jpg",
+    "opacity": 0.8
   }
 ]
