@@ -6852,8 +6852,15 @@ mod tests {
         update_remote_cache_item_scoped(url, None, "notes.txt", 5, None, "");
         assert_eq!(load_remote_cache_scoped(url, None, &html_only).expect("still cached").len(), 1);
 
+        // The folder picker lists unfiltered; that must not evict the filtered listing uploads reuse.
         save_remote_cache_scoped(url, None, &items, "");
-        assert!(load_remote_cache_scoped(url, None, &html_only).is_none());
+        assert_eq!(
+            load_remote_cache_scoped(url, None, &html_only)
+                .expect("an unfiltered listing must not evict a filtered one")
+                .len(),
+            1
+        );
+        assert_eq!(load_remote_cache_scoped(url, None, "").expect("unfiltered listing kept").len(), 1);
 
         let _ = std::fs::remove_file(&temp_cache);
     }
