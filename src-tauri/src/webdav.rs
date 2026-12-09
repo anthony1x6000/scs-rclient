@@ -3953,7 +3953,7 @@ fn upload_files_concurrently<F, P>(
     cancel_flag: &AtomicBool,
     concurrency: Option<usize>,
     auth_user: Option<&str>,
-    scope: &str,
+    filter_scope: &str,
     max_size: u64,
     with_checksum: bool,
     done_label: &str,
@@ -4268,7 +4268,7 @@ where
                                 rel_str,
                                 *size,
                                 mtime,
-                                scope,
+                                filter_scope,
                             );
                         }
                         let _ = worker_log_tx.send(format!(
@@ -6677,6 +6677,7 @@ mod tests {
             auth_user: Some("user".to_string()),
             timestamp: 0,
             items: vec![WebdavItem::new("dav/file.txt", false, 3)],
+            scope: String::new(),
         };
         let json = serde_json::to_string(&entry).unwrap();
         assert!(
@@ -7064,6 +7065,7 @@ mod tests {
                     .unwrap()
                     .as_secs(),
                 items: mixed_items,
+                scope: String::new(),
             },
         );
         write_cache_atomic(
