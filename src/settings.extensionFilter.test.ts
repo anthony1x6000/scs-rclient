@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * them. These tests pin the deterministic clear semantics.
  */
 
-const memory = new Map<string, unknown>();
+const { memory } = vi.hoisted(() => ({ memory: new Map<string, unknown>() }));
 
 vi.mock("@tauri-apps/plugin-store", () => ({
   load: async () => ({
@@ -98,6 +98,18 @@ describe("clearing an extension filter", () => {
     expect(resolveExtensionFilter("course/a", state)).toEqual({
       mode: "whitelist",
       extensions: ["html"],
+    });
+  });
+
+  it("does not shadow a later all-dirs list when there was nothing to clear", async () => {
+    await setSubdirExtensionFilter("whitelist", "course/a", ["html"]);
+    await setSubdirExtensionFilter("whitelist", "course/a", []);
+    expect((await getExtensionFilterState()).perDirWhitelist["course/a"]).toBeUndefined();
+
+    await setGlobalExtensionFilter("whitelist", ["txt"]);
+    expect(resolveExtensionFilter("course/a", await getExtensionFilterState())).toEqual({
+      mode: "whitelist",
+      extensions: ["txt"],
     });
   });
 

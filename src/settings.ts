@@ -348,34 +348,69 @@ export async function getExtensionFilterState(): Promise<ExtensionFilterState> {
   };
 }
 
-/** Saves (or clears, with an empty list) the global filter for one mode. */
+function perDirExtensionStoreKey(mode: ExtensionFilterMode): string {
+  return mode === "whitelist"
+    ? STORE_KEYS.extensionWhitelistBySubdir
+    : STORE_KEYS.extensionBlacklistBySubdir;
+}
+
+/**
+ * Saves the all-dirs filter for one mode. An empty list clears it everywhere:
+ * the all-dirs list and every per-dir list of the same mode, so "clear the
+ * whitelist" cannot leave a folder silently filtered and its files unuploaded.
+ */
 export async function setGlobalExtensionFilter(
   mode: ExtensionFilterMode,
   extensions: readonly string[],
 ): Promise<void> {
   const key =
     mode === "whitelist" ? STORE_KEYS.extensionWhitelist : STORE_KEYS.extensionBlacklist;
-  await setWrapped(key, normalizeExtensionList(extensions));
+  const list = normalizeExtensionList(extensions);
+  await setWrapped(key, list);
+  if (list.length === 0) {
+    await setWrapped(perDirExtensionStoreKey(mode), Object.create(null) as Record<string, string[]>);
+  }
 }
 
-/** Saves (or clears, with an empty list) the per-dir filter for one mode. */
+/**
+ * Saves the per-dir filter for one mode. An empty list is stored as an explicit
+ * clear ("no filter of this mode for this folder"), which overrides the
+ * all-dirs list instead of falling back to it.
+ */
 export async function setSubdirExtensionFilter(
   mode: ExtensionFilterMode,
   subdir: string,
   extensions: readonly string[],
 ): Promise<void> {
-  const storeKey =
-    mode === "whitelist"
-      ? STORE_KEYS.extensionWhitelistBySubdir
-      : STORE_KEYS.extensionBlacklistBySubdir;
   const dirKey = subdirKey(subdir);
   if (!dirKey) throw new Error("Enter a subdirectory first.");
   const state = await getExtensionFilterState();
   const map = mode === "whitelist" ? state.perDirWhitelist : state.perDirBlacklist;
   const list = normalizeExtensionList(extensions);
-  if (list.length > 0) map[dirKey] = list;
-  else delete map[dirKey];
-  await setWrapped(storeKey, map);
+  if (list.length > 0) {
+    map[dirKey] = list;
+  } else {
+    // Only an active all-dirs list needs a persisted clear to shadow it;
+    // otherwise drop the entry so a later all-dirs list still applies here.
+    const globalList = mode === "whitelist" ? state.globalWhitelist : state.globalBlacklist;
+    if (globalList.length > 0) map[dirKey] = [];
+    else delete map[dirKey];
+  }
+  await setWrapped(perDirExtensionStoreKey(mode), map);
+}
+
+/** Removes this folder's own list or clear so the all-dirs list applies again. */
+export async function clearSubdirExtensionFilterOverride(
+  mode: ExtensionFilterMode,
+  subdir: string,
+): Promise<void> {
+  const dirKey = subdirKey(subdir);
+  if (!dirKey) throw new Error("Enter a subdirectory first.");
+  const state = await getExtensionFilterState();
+  const map = mode === "whitelist" ? state.perDirWhitelist : state.perDirBlacklist;
+  if (!Object.prototype.hasOwnProperty.call(map, dirKey)) return;
+  delete map[dirKey];
+  await setWrapped(perDirExtensionStoreKey(mode), map);
 }
 
 /** Load the independent settings reads in parallel (no sequential waterfall). */

@@ -91,7 +91,11 @@ export function subdirKey(subdir: string | null | undefined): string | null {
   }
 }
 
-/** Sanitizes a stored per-dir map: valid subdir keys, valid lists, empty entries dropped. */
+/**
+ * Sanitizes a stored per-dir map: valid subdir keys, valid lists. An empty list
+ * is kept as an explicit clear: it means "no filter for this folder", which
+ * overrides the all-dirs list instead of silently inheriting it.
+ */
 export function sanitizeExtensionMap(raw: unknown): Record<string, string[]> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return Object.create(null) as Record<string, string[]>;
@@ -101,16 +105,27 @@ export function sanitizeExtensionMap(raw: unknown): Record<string, string[]> {
   const sanitized: Record<string, string[]> = Object.create(null);
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     const normalizedKey = subdirKey(key);
-    const list = normalizeExtensionList(Array.isArray(value) ? value : []);
-    if (normalizedKey && list.length > 0) sanitized[normalizedKey] = list;
+    if (!normalizedKey || !Array.isArray(value)) continue;
+    sanitized[normalizedKey] = normalizeExtensionList(value);
   }
   return sanitized;
+}
+
+/** True when the map holds an entry for `key`, including an explicit clear (`[]`). */
+function hasFilterFor(map: Record<string, string[]>, key: string | null): boolean {
+  return key !== null && Object.prototype.hasOwnProperty.call(map, key);
 }
 
 /**
  * Resolves the filter that governs `subdir`: a per-dir filter (either kind)
  * replaces the global one entirely, and a whitelist beats a blacklist within
  * the same scope. Null when nothing is set.
+ *
+ * An entry that is present but empty is an explicit clear: it stops the
+ * all-dirs list of the same mode from applying to this folder, so clearing a
+ * whitelist here really means "no whitelist here" and the next upload is
+ * unfiltered. The other mode still resolves normally, so clearing a whitelist
+ * never disables a blacklist the user deliberately kept.
  *
  * Per-dir lists match exactly one folder — a list saved for `course/a` does not
  * apply to `course/a/b`; the nested folder resolves its own list or the global
@@ -121,18 +136,20 @@ export function resolveExtensionFilter(
   state: ExtensionFilterState,
 ): ExtensionFilter | null {
   const key = subdirKey(subdir);
-  const dirWhitelist = key ? state.perDirWhitelist[key] : undefined;
-  const dirBlacklist = key ? state.perDirBlacklist[key] : undefined;
-  if (dirWhitelist && dirWhitelist.length > 0) {
-    return { mode: "whitelist", extensions: dirWhitelist };
-  }
-  if (dirBlacklist && dirBlacklist.length > 0) {
-    return { mode: "blacklist", extensions: dirBlacklist };
-  }
-  if (state.globalWhitelist.length > 0) {
+  const dirWhitelist = key && hasFilterFor(state.perDirWhitelist, key)
+    ? state.perDirWhitelist[key]
+    : undefined;
+  const dirBlacklist = key && hasFilterFor(state.perDirBlacklist, key)
+    ? state.perDirBlacklist[key]
+    : undefined;
+  if (dirWhitelist !== undefined) {
+    if (dirWhitelist.length > 0) return { mode: "whitelist", extensions: dirWhitelist };
+  } else if (state.globalWhitelist.length > 0) {
     return { mode: "whitelist", extensions: state.globalWhitelist };
   }
-  if (state.globalBlacklist.length > 0) {
+  if (dirBlacklist !== undefined) {
+    if (dirBlacklist.length > 0) return { mode: "blacklist", extensions: dirBlacklist };
+  } else if (state.globalBlacklist.length > 0) {
     return { mode: "blacklist", extensions: state.globalBlacklist };
   }
   return null;

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  clearSubdirExtensionFilterOverride,
   getExtensionFilterState,
   setGlobalExtensionFilter,
   setSubdirExtensionFilter,
@@ -97,6 +98,22 @@ export function ExtensionFilterPanel({ mode, selectedSubdir }: ExtensionFilterPa
     snapshot && resolveExtensionFilter(selectedSubdir, snapshot)?.mode === other;
   const effectiveForDir = perDirList ?? globalList;
 
+  const inheritAllDirs = async () => {
+    setSaving(true);
+    try {
+      await clearSubdirExtensionFilterOverride(mode, selectedSubdir);
+      const next = await getExtensionFilterState();
+      setSnapshot(next);
+      setDraft(formatExtensionCsv(ownModeList(next, mode, subdirKey(selectedSubdir))));
+      setError(null);
+    } catch (e) {
+      console.error("Failed to remove the extension filter override:", e);
+      setError("Could not save the extension filter.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const confirm = async (scope: "dir" | "all") => {
     const { extensions, invalid } = parseExtensionCsv(draft);
     if (invalid.length > 0) {
@@ -167,7 +184,7 @@ export function ExtensionFilterPanel({ mode, selectedSubdir }: ExtensionFilterPa
           type="button"
           disabled={saving || !snapshot}
           onClick={() => void confirm("all")}
-          title="Save as the default for every subdirectory"
+          title="Save as the default for every subdirectory; clearing it also clears every subdirectory's list"
           className="px-2 py-1 border border-white/20 hover:border-white/50 bg-transparent text-white cursor-pointer transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
         >
           Confirm for all dirs
@@ -177,17 +194,20 @@ export function ExtensionFilterPanel({ mode, selectedSubdir }: ExtensionFilterPa
         {MODE_HINT[mode]} Entries are comma-separated, case-insensitive, and work with or
         without the dot (<code>docx</code> and <code>.docx</code> are the same). A list saved
         for this dir replaces the all-dirs list for{" "}
-        <code>{selectedSubdir.trim() || "the selected dir"}</code>; bulk runs use each
-        folder's own list.
+        <code>{selectedSubdir.trim() || "the selected dir"}</code>, and an empty box clears
+        this {mode} for that dir (it no longer falls back to the all-dirs list). Clearing the
+        all-dirs box clears every dir's list of this mode too.
       </p>
       <div className="mt-1 text-[10px] font-light">
         {snapshot && (
           <p className="text-gray-400">
             This dir ({selectedSubdir.trim() || "none selected"}):{" "}
-            {perDirList && perDirList.length > 0 ? (
+            {perDirList === undefined ? (
+              "no per-dir list"
+            ) : perDirList.length > 0 ? (
               <span className="font-mono">{formatExtensionCsv(perDirList)}</span>
             ) : (
-              "no per-dir list"
+              "cleared (overrides all dirs)"
             )}
             {" · "}All dirs:{" "}
             {globalList.length > 0 ? (
@@ -201,6 +221,16 @@ export function ExtensionFilterPanel({ mode, selectedSubdir }: ExtensionFilterPa
           <p className="text-amber-200/80">
             This {mode} is ignored while a {other} is active for this dir.
           </p>
+        )}
+        {snapshot && perDirList !== undefined && (
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void inheritAllDirs()}
+            className="mt-1 px-2 py-0.5 border border-white/20 hover:border-white/50 bg-transparent text-white cursor-pointer transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            Use all dirs list
+          </button>
         )}
         {!selectedSubdir.trim() && (
           <p className="text-amber-200/80">Select a subdirectory to save a per-dir list.</p>
