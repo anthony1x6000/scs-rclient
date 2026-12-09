@@ -17,12 +17,28 @@ use std::time::Duration;
 /// Every case sets process-wide environment (cache file, loopback allowance).
 static SERIAL: Mutex<()> = Mutex::new(());
 
-const LOCAL: [(&str, &str); 4] = [
-    ("page.html", "<p>page</p>"),
-    ("notes.txt", "notes body"),
-    ("data.bin", "binary payload"),
-    ("img.png", "png pixels"),
-];
+#[derive(Clone, Copy, Debug)]
+enum Layout {
+    Flat,
+    Nested,
+}
+
+fn local_files(layout: Layout) -> Vec<(&'static str, &'static str)> {
+    match layout {
+        Layout::Flat => vec![
+            ("page.html", "<p>page</p>"),
+            ("notes.txt", "notes body"),
+            ("data.bin", "binary payload"),
+            ("img.png", "png pixels"),
+        ],
+        Layout::Nested => vec![
+            ("docs/page.html", "<p>page</p>"),
+            ("docs/notes.txt", "notes body"),
+            ("data.bin", "binary payload"),
+            ("img/img.png", "png pixels"),
+        ],
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 enum Filter {
@@ -183,8 +199,8 @@ fn put(url: &str, local: &Path, filter: Filter) -> Result<(), String> {
 }
 
 /// The files a correct upload must send: allowed now, and not already held remotely.
-fn expected(filter: Filter, already_remote: &[String]) -> Vec<String> {
-    let mut names: Vec<String> = LOCAL
+fn expected(files: &[(&str, &str)], filter: Filter, already_remote: &[String]) -> Vec<String> {
+    let mut names: Vec<String> = files
         .iter()
         .map(|(name, _)| name.to_string())
         .filter(|name| filter.allows(name) && !already_remote.contains(name))
@@ -193,9 +209,18 @@ fn expected(filter: Filter, already_remote: &[String]) -> Vec<String> {
     names
 }
 
-fn run_case(before: Filter, after: Filter, clear_cache_between: bool) {
+fn run_case(
+    layout: Layout,
+    preseed: bool,
+    before: Filter,
+    after: Filter,
+    clear_cache_between: bool,
+) {
     let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
-    let tag = format!("before={before:?} after={after:?} clear_cache={clear_cache_between}");
+    let tag = format!(
+        "layout={layout:?} preseed={preseed} before={before:?} after={after:?} clear_cache={clear_cache_between}"
+    );
+    let files = local_files(layout);
     let base = std::env::temp_dir().join(format!(
         "scs_filter_cache_{}_{}",
         std::process::id(),
@@ -204,8 +229,10 @@ fn run_case(before: Filter, after: Filter, clear_cache_between: bool) {
     let _ = std::fs::remove_dir_all(&base);
     let local = base.join("local");
     std::fs::create_dir_all(&local).unwrap();
-    for (name, body) in LOCAL {
-        std::fs::write(local.join(name), body).unwrap();
+    for (name, body) in &files {
+        let path = local.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, body).unwrap();
     }
     std::env::set_var("ALLOW_INSECURE_WEBDAV", "1");
     // Under a live TEST_WEBDAV_URL the cache stays off unless explicitly enabled.
@@ -214,10 +241,17 @@ fn run_case(before: Filter, after: Filter, clear_cache_between: bool) {
     std::env::set_var("WEBDAV_CACHE_FILE", base.join("cache.json"));
 
     let (url, remote) = start_mock();
+    let preseeded: Vec<String> = if preseed {
+        let (name, body) = files[0];
+        remote.files.lock().unwrap().insert(name.to_string(), body.to_string());
+        vec![name.to_string()]
+    } else {
+        Vec::new()
+    };
 
     put(&url, &local, before).unwrap_or_else(|e| panic!("[{tag}] first run failed: {e}"));
     let first = remote.take_puts();
-    assert_eq!(first, expected(before, &[]), "[{tag}] first run uploads");
+    assert_eq!(first, expected(&files, before, &preseeded), "[{tag}] first run uploads");
 
     if clear_cache_between {
         clear_remote_cache().unwrap();
@@ -225,9 +259,11 @@ fn run_case(before: Filter, after: Filter, clear_cache_between: bool) {
 
     put(&url, &local, after).unwrap_or_else(|e| panic!("[{tag}] second run failed: {e}"));
     let second = remote.take_puts();
+    let mut held = preseeded.clone();
+    held.extend(first);
     assert_eq!(
         second,
-        expected(after, &first),
+        expected(&files, after, &held),
         "[{tag}] second run must upload every allowed local file the remote lacks"
     );
 
@@ -236,21 +272,25 @@ fn run_case(before: Filter, after: Filter, clear_cache_between: bool) {
 
 #[test]
 fn clearing_whitelist_and_cache_uploads_every_unsent_file() {
-    run_case(Filter::Whitelist, Filter::Off, true);
+    run_case(Layout::Flat, false, Filter::Whitelist, Filter::Off, true);
 }
 
 #[test]
 fn clearing_whitelist_keeping_cache_uploads_every_unsent_file() {
-    run_case(Filter::Whitelist, Filter::Off, false);
+    run_case(Layout::Flat, false, Filter::Whitelist, Filter::Off, false);
 }
 
 #[test]
 fn all_filter_and_cache_combinations_upload_every_unsent_file() {
     let filters = [Filter::Off, Filter::Whitelist, Filter::Blacklist];
-    for before in filters {
-        for after in filters {
-            for clear in [true, false] {
-                run_case(before, after, clear);
+    for layout in [Layout::Flat, Layout::Nested] {
+        for preseed in [false, true] {
+            for before in filters {
+                for after in filters {
+                    for clear in [true, false] {
+                        run_case(layout, preseed, before, after, clear);
+                    }
+                }
             }
         }
     }
