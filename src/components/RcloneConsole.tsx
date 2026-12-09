@@ -80,7 +80,7 @@ export function RcloneConsole({ logs, onClear, onOpenFolder, onSearchReplace, se
           type="button"
           onClick={() => setFollow((f) => !f)}
           aria-pressed={follow}
-          className="px-2 py-1 border border-white/20 hover:border-white/50 bg-transparent text-white cursor-pointer transition-all duration-150"
+          className="px-2 py-1 border border-white/20 hover:border-white/50 bg-black/15 text-white cursor-pointer transition-all duration-150"
         >
           {follow ? "Pause follow" : "Follow output"}
         </button>
@@ -88,7 +88,7 @@ export function RcloneConsole({ logs, onClear, onOpenFolder, onSearchReplace, se
           <button
             type="button"
             onClick={onClear}
-            className="px-2 py-1 border border-white/20 hover:border-white/50 bg-transparent text-white cursor-pointer transition-all duration-150"
+            className="px-2 py-1 border border-white/20 hover:border-white/50 bg-black/15 text-white cursor-pointer transition-all duration-150"
           >
             Clear
           </button>
@@ -96,7 +96,7 @@ export function RcloneConsole({ logs, onClear, onOpenFolder, onSearchReplace, se
         <button
           type="button"
           onClick={handleCopy}
-          className="px-2 py-1 border border-white/20 hover:border-white/50 bg-transparent text-white cursor-pointer transition-all duration-150"
+          className="px-2 py-1 border border-white/20 hover:border-white/50 bg-black/15 text-white cursor-pointer transition-all duration-150"
           aria-live="polite"
         >
           {copied ? "Copied!" : "Copy"}
@@ -105,7 +105,7 @@ export function RcloneConsole({ logs, onClear, onOpenFolder, onSearchReplace, se
           <button
             type="button"
             onClick={onOpenFolder}
-            className="px-2 py-1 border border-white/20 hover:border-white/50 bg-transparent text-white cursor-pointer transition-all duration-150"
+            className="px-2 py-1 border border-white/20 hover:border-white/50 bg-black/15 text-white cursor-pointer transition-all duration-150"
           >
             Open folder
           </button>
@@ -114,7 +114,7 @@ export function RcloneConsole({ logs, onClear, onOpenFolder, onSearchReplace, se
           <button
             type="button"
             onClick={onSearchReplace}
-            className="px-2 py-1 border border-white/20 hover:border-white/50 bg-transparent text-white cursor-pointer transition-all duration-150"
+            className="px-2 py-1 border border-white/20 hover:border-white/50 bg-black/15 text-white cursor-pointer transition-all duration-150"
           >
             Search &amp; replace
           </button>
@@ -124,7 +124,7 @@ export function RcloneConsole({ logs, onClear, onOpenFolder, onSearchReplace, se
           onClick={() => setOpenPanel((open) => (open === "exclude" ? null : "exclude"))}
           aria-expanded={openPanel === "exclude"}
           aria-controls="scs-exclude-folders"
-          className={`px-2 py-1 border bg-transparent text-white cursor-pointer transition-all duration-150 ${openPanel === "exclude" ? "border-white/60" : "border-white/20 hover:border-white/50"}`}
+          className={`px-2 py-1 border bg-black/15 text-white cursor-pointer transition-all duration-150 ${openPanel === "exclude" ? "border-white/60" : "border-white/20 hover:border-white/50"}`}
         >
           Exclude folder
         </button>
@@ -133,7 +133,7 @@ export function RcloneConsole({ logs, onClear, onOpenFolder, onSearchReplace, se
           onClick={() => setOpenPanel((open) => (open === "excludeSelect" ? null : "excludeSelect"))}
           aria-expanded={openPanel === "excludeSelect"}
           aria-controls="scs-exclude-folder-select"
-          className={`px-2 py-1 border bg-transparent text-white cursor-pointer transition-all duration-150 ${openPanel === "excludeSelect" ? "border-white/60" : "border-white/20 hover:border-white/50"}`}
+          className={`px-2 py-1 border bg-black/15 text-white cursor-pointer transition-all duration-150 ${openPanel === "excludeSelect" ? "border-white/60" : "border-white/20 hover:border-white/50"}`}
         >
           Exclude folder select
         </button>
@@ -144,7 +144,7 @@ export function RcloneConsole({ logs, onClear, onOpenFolder, onSearchReplace, se
             onClick={() => setOpenPanel((open) => (open === mode ? null : mode))}
             aria-expanded={openPanel === mode}
             aria-controls={`scs-extension-${mode}`}
-            className={`px-2 py-1 border bg-transparent text-white cursor-pointer transition-all duration-150 ${openPanel === mode ? "border-white/60" : "border-white/20 hover:border-white/50"}`}
+            className={`px-2 py-1 border bg-black/15 text-white cursor-pointer transition-all duration-150 ${openPanel === mode ? "border-white/60" : "border-white/20 hover:border-white/50"}`}
           >
             {mode === "whitelist" ? "Whitelist extension" : "Blacklist extension"}
           </button>

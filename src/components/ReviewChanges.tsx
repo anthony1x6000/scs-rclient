@@ -205,7 +205,7 @@ export default function ReviewChanges({
               className={`border px-2 py-1 text-[10px] ${
                 checkMetadata
                   ? "border-white/70 bg-white/15 text-white"
-                  : "border-white/20 text-gray-300 hover:border-white/50"
+                  : "border-white/20 bg-black/15 text-gray-300 hover:border-white/50"
               }`}
             >
               Check metadata
@@ -213,7 +213,7 @@ export default function ReviewChanges({
             <button
               type="button"
               onClick={() => setReloadKey((key) => key + 1)}
-              className="border border-white/20 px-2 py-1 text-[10px] text-gray-200 hover:border-white/50"
+              className="border border-white/20 bg-black/15 px-2 py-1 text-[10px] text-gray-200 hover:border-white/50"
             >
               Refresh
             </button>
@@ -221,7 +221,7 @@ export default function ReviewChanges({
               type="button"
               onClick={onClose}
               aria-label="Close review"
-              className="border border-white/20 px-2 py-1 text-xs text-gray-200 hover:border-white/50"
+              className="border border-white/20 bg-black/15 px-2 py-1 text-xs text-gray-200 hover:border-white/50"
             >
               ×
             </button>
@@ -338,7 +338,7 @@ function FilterBar({
             className={`border px-2 py-0.5 text-[10px] tabular-nums transition-colors ${
               active
                 ? "border-white/70 bg-white/15 text-white"
-                : "border-white/20 text-gray-300 hover:border-white/50"
+                : "border-white/20 bg-black/15 text-gray-300 hover:border-white/50"
             }`}
           >
             {label}{" "}

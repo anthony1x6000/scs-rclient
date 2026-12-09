@@ -4,7 +4,9 @@ import "./snow.css";
 
 /**
  * Decorative snowfall behind the app UI. Mounted once at the background layer
- * with pointer events off, and skipped entirely outside the season.
+ * with pointer events off, and skipped entirely outside the season. It sits
+ * on its own layer above the background image, so the image's capped opacity
+ * never applies to the flakes; each flake's own opacity still keeps it faint.
  */
 export default function Snowfall() {
   const flakes = useMemo(() => createSnowflakes(), []);
@@ -14,7 +16,7 @@ export default function Snowfall() {
 
   return (
     <div
-      className="snowfall pointer-events-none fixed inset-0 z-0 overflow-hidden"
+      className="snowfall pointer-events-none fixed inset-0 z-[1] overflow-hidden"
       aria-hidden="true"
     >
       {flakes.map((flake, index) => (

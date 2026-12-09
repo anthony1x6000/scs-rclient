@@ -24,7 +24,7 @@ interface SettingsViewProps {
 type ActionStatus = 'idle' | 'busy' | 'success' | 'error';
 
 function getActionButtonClass(status: ActionStatus): string {
-  const base = "shrink-0 px-2.5 py-1 text-xs border bg-transparent outline-none cursor-pointer active:scale-95 transition-all duration-150 text-nowrap disabled:opacity-40 disabled:cursor-not-allowed";
+  const base = "shrink-0 px-2.5 py-1 text-xs border bg-black/15 outline-none cursor-pointer active:scale-95 transition-all duration-150 text-nowrap disabled:opacity-40 disabled:cursor-not-allowed";
   switch (status) {
     case 'success':
       return `${base} border-emerald-500 text-emerald-200`;
@@ -283,7 +283,7 @@ function SettingsView({
       <button
         type="button"
         onClick={onClose}
-        className="shrink-0 px-3 py-1 text-xs border border-white/20 hover:border-white/50 focus:border-white/60 bg-transparent text-white outline-none cursor-pointer active:scale-95 transition-all duration-150 text-nowrap"
+        className="shrink-0 px-3 py-1 text-xs border border-white/20 hover:border-white/50 focus:border-white/60 bg-black/15 text-white outline-none cursor-pointer active:scale-95 transition-all duration-150 text-nowrap"
       >
         Close Settings
       </button>

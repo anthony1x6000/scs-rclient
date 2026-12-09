@@ -176,7 +176,7 @@ export function ExtensionFilterPanel({ mode, selectedSubdir }: ExtensionFilterPa
           disabled={dirDisabled}
           onClick={() => void confirm("dir")}
           title={selectedSubdir.trim() ? `Save for ${selectedSubdir.trim()} only` : "Select a subdirectory first"}
-          className="px-2 py-1 border border-white/20 hover:border-white/50 bg-transparent text-white cursor-pointer transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
+          className="px-2 py-1 border border-white/20 hover:border-white/50 bg-black/15 text-white cursor-pointer transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
         >
           Confirm for this dir
         </button>
@@ -185,7 +185,7 @@ export function ExtensionFilterPanel({ mode, selectedSubdir }: ExtensionFilterPa
           disabled={saving || !snapshot}
           onClick={() => void confirm("all")}
           title="Save as the default for every subdirectory; clearing it also clears every subdirectory's list"
-          className="px-2 py-1 border border-white/20 hover:border-white/50 bg-transparent text-white cursor-pointer transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
+          className="px-2 py-1 border border-white/20 hover:border-white/50 bg-black/15 text-white cursor-pointer transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
         >
           Confirm for all dirs
         </button>
@@ -227,7 +227,7 @@ export function ExtensionFilterPanel({ mode, selectedSubdir }: ExtensionFilterPa
             type="button"
             disabled={saving}
             onClick={() => void inheritAllDirs()}
-            className="mt-1 px-2 py-0.5 border border-white/20 hover:border-white/50 bg-transparent text-white cursor-pointer transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
+            className="mt-1 px-2 py-0.5 border border-white/20 hover:border-white/50 bg-black/15 text-white cursor-pointer transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Use all dirs list
           </button>
