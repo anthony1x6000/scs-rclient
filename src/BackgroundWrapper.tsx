@@ -2,6 +2,7 @@ import { ReactNode, useState, useEffect, useMemo, useRef } from "react";
 import "./App.css";
 import images from "./images.json";
 import Snowfall from "./components/Snowfall";
+import { imageLayerOpacity } from "./backgroundOpacity";
 
 interface BackgroundWrapperProps {
   children: ReactNode;
@@ -122,7 +123,7 @@ function BackgroundWrapper({ children }: BackgroundWrapperProps) {
     () => images.find(img => img.url === activeImageUrl),
     [activeImageUrl]
   );
-  const opacity = activeImgObj && "opacity" in activeImgObj ? activeImgObj.opacity : 1.0;
+  const opacity = imageLayerOpacity(activeImgObj);
 
   return (
     <div className="relative min-h-screen text-slate-200">
