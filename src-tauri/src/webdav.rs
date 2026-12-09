@@ -6734,6 +6734,53 @@ mod tests {
     }
 
     #[test]
+    fn cache_scope_is_empty_only_without_active_filters() {
+        let folders = vec!["private/".to_string()];
+        let whitelist = ExtensionFilter::new(ExtensionFilterMode::Whitelist, &["HTML".into(), ".txt".into()]);
+        let reordered = ExtensionFilter::new(ExtensionFilterMode::Whitelist, &["txt".into(), "html".into()]);
+        let blacklist = ExtensionFilter::new(ExtensionFilterMode::Blacklist, &["html".into(), "txt".into()]);
+        let inert = ExtensionFilter::new(ExtensionFilterMode::Whitelist, &[]);
+
+        assert_eq!(cache_scope(&[], None), "");
+        assert_eq!(cache_scope(&[], Some(&inert)), "");
+
+        let scoped = cache_scope(&folders, Some(&whitelist));
+        assert!(!scoped.is_empty());
+        assert_eq!(scoped, cache_scope(&folders, Some(&reordered)));
+        assert_ne!(scoped, cache_scope(&folders, Some(&blacklist)));
+        assert_ne!(scoped, cache_scope(&[], Some(&whitelist)));
+        assert_ne!(cache_scope(&folders, None), "");
+    }
+
+    #[test]
+    fn scoped_cache_serves_only_the_listing_it_was_saved_under() {
+        let temp_cache = std::env::temp_dir().join(format!("scs_scoped_cache_test_{}.json", std::process::id()));
+        std::env::set_var("WEBDAV_CACHE_FILE", &temp_cache);
+
+        let url = "https://example.com/remote/files/";
+        let html_only = cache_scope(&[], Some(&ExtensionFilter::new(ExtensionFilterMode::Whitelist, &["html".into()])));
+        let items = vec![WebdavItem::new("https://example.com/remote/files/doc.html", false, 10)];
+
+        save_remote_cache_scoped(url, None, &items, &html_only);
+        assert_eq!(
+            load_remote_cache_scoped(url, None, &html_only).expect("same filters reuse the listing").len(),
+            1
+        );
+        assert!(
+            load_remote_cache_scoped(url, None, "").is_none(),
+            "an unfiltered scan must not reuse a filtered listing"
+        );
+
+        update_remote_cache_item_scoped(url, None, "notes.txt", 5, None, "");
+        assert_eq!(load_remote_cache_scoped(url, None, &html_only).expect("still cached").len(), 1);
+
+        save_remote_cache_scoped(url, None, &items, "");
+        assert!(load_remote_cache_scoped(url, None, &html_only).is_none());
+
+        let _ = std::fs::remove_file(&temp_cache);
+    }
+
+    #[test]
     fn test_remote_cache_lifecycle() {
         let temp_cache = std::env::temp_dir().join(format!("scs_cache_test_{}.json", std::process::id()));
         std::env::set_var("WEBDAV_CACHE_FILE", &temp_cache);
