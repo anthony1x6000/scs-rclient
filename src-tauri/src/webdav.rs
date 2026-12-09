@@ -738,6 +738,35 @@ pub struct CachedRemoteListing {
     pub auth_user: Option<String>,
     pub timestamp: u64,
     pub items: Vec<WebdavItem>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub scope: String,
+}
+
+/// Names the filters a listing was built with. A cached listing holds only the
+/// items those filters let through, so it is reusable only under the same scope.
+/// No active filter yields the empty scope, which is what an unfiltered scan stores.
+pub fn cache_scope(exclude_folders: &[String], extension_filter: Option<&ExtensionFilter>) -> String {
+    let filter = extension_filter.filter(|f| f.is_active());
+    if exclude_folders.is_empty() && filter.is_none() {
+        return String::new();
+    }
+    let mut folders: Vec<&str> = exclude_folders.iter().map(String::as_str).collect();
+    folders.sort_unstable();
+    folders.dedup();
+    let extensions = match filter {
+        Some(f) => {
+            let mut exts: Vec<&str> = f.extensions.iter().map(String::as_str).collect();
+            exts.sort_unstable();
+            exts.dedup();
+            let mode = match f.mode {
+                ExtensionFilterMode::Whitelist => "whitelist",
+                ExtensionFilterMode::Blacklist => "blacklist",
+            };
+            format!("{mode}:{}", exts.join(","))
+        }
+        None => String::from("none"),
+    };
+    format!("folders={}|extensions={extensions}", folders.join("\n"))
 }
 
 /// Default TTL for cached remote file listings (24 hours).
@@ -982,7 +1011,11 @@ fn cached_item_is_safe(remote_url: &str, item: &WebdavItem) -> bool {
     })
 }
 
-pub fn load_remote_cache(remote_url: &str, auth_user: Option<&str>) -> Option<Vec<WebdavItem>> {
+pub fn load_remote_cache_scoped(
+    remote_url: &str,
+    auth_user: Option<&str>,
+    scope: &str,
+) -> Option<Vec<WebdavItem>> {
     let path = get_cache_file_path()?;
     let cache = read_cache_map(&path);
     if ambiguous_username(auth_user) {
@@ -998,6 +1031,7 @@ pub fn load_remote_cache(remote_url: &str, auth_user: Option<&str>) -> Option<Ve
         // case-variant credential.
         url_same_collection(&entry.remote_url, remote_url)
             && same_auth_user(&entry.auth_user, auth_user)
+            && entry.scope == scope
     })?;
 
     if entry.items.len() > MAX_REMOTE_ITEMS {
@@ -1032,7 +1066,12 @@ pub fn load_remote_cache(remote_url: &str, auth_user: Option<&str>) -> Option<Ve
 ///
 /// Filters out unsafe, oversized, over-deep, or unrepresentable items to prevent cache poisoning.
 /// Cached listings are keyed by normalized collection URL and authenticated user.
-pub fn save_remote_cache(remote_url: &str, auth_user: Option<&str>, items: &[WebdavItem]) {
+pub fn save_remote_cache_scoped(
+    remote_url: &str,
+    auth_user: Option<&str>,
+    items: &[WebdavItem],
+    scope: &str,
+) {
     if items.len() > MAX_REMOTE_ITEMS {
         return;
     }
@@ -1068,6 +1107,7 @@ pub fn save_remote_cache(remote_url: &str, auth_user: Option<&str>, items: &[Web
             auth_user: auth_user.map(|u| u.to_string()),
             timestamp: now,
             items: safe_items,
+            scope: scope.to_string(),
         },
     );
 
@@ -1075,12 +1115,13 @@ pub fn save_remote_cache(remote_url: &str, auth_user: Option<&str>, items: &[Web
 }
 
 /// Updates or inserts an item in the remote cache after upload.
-pub fn update_remote_cache_item(
+pub fn update_remote_cache_item_scoped(
     remote_url: &str,
     auth_user: Option<&str>,
     rel_path: &str,
     new_size: u64,
     new_mtime: Option<u64>,
+    scope: &str,
 ) {
     if rel_path.is_empty() || has_traversal_sequence(rel_path) || rel_path.starts_with('/') {
         return;
@@ -1103,6 +1144,7 @@ pub fn update_remote_cache_item(
         // collection and credential are rechecked exactly as load does.
         if !url_same_collection(&entry.remote_url, remote_url)
             || !same_auth_user(&entry.auth_user, auth_user)
+            || entry.scope != scope
         {
             return;
         }
@@ -1130,7 +1172,12 @@ pub fn update_remote_cache_item(
 }
 
 /// Removes an item from the remote cache after deletion.
-pub fn remove_remote_cache_item(remote_url: &str, auth_user: Option<&str>, rel_path: &str) {
+pub fn remove_remote_cache_item_scoped(
+    remote_url: &str,
+    auth_user: Option<&str>,
+    rel_path: &str,
+    scope: &str,
+) {
     if rel_path.is_empty() || has_traversal_sequence(rel_path) || rel_path.starts_with('/') {
         return;
     }
@@ -1152,6 +1199,7 @@ pub fn remove_remote_cache_item(remote_url: &str, auth_user: Option<&str>, rel_p
         // collection and credential are rechecked exactly as load does.
         if !url_same_collection(&entry.remote_url, remote_url)
             || !same_auth_user(&entry.auth_user, auth_user)
+            || entry.scope != scope
         {
             return;
         }
@@ -1162,6 +1210,32 @@ pub fn remove_remote_cache_item(remote_url: &str, auth_user: Option<&str>, rel_p
         });
         write_cache_map(&path, &cache);
     }
+}
+
+#[cfg(test)]
+fn load_remote_cache(remote_url: &str, auth_user: Option<&str>) -> Option<Vec<WebdavItem>> {
+    load_remote_cache_scoped(remote_url, auth_user, "")
+}
+
+#[cfg(test)]
+fn save_remote_cache(remote_url: &str, auth_user: Option<&str>, items: &[WebdavItem]) {
+    save_remote_cache_scoped(remote_url, auth_user, items, "");
+}
+
+#[cfg(test)]
+fn update_remote_cache_item(
+    remote_url: &str,
+    auth_user: Option<&str>,
+    rel_path: &str,
+    new_size: u64,
+    new_mtime: Option<u64>,
+) {
+    update_remote_cache_item_scoped(remote_url, auth_user, rel_path, new_size, new_mtime, "");
+}
+
+#[cfg(test)]
+fn remove_remote_cache_item(remote_url: &str, auth_user: Option<&str>, rel_path: &str) {
+    remove_remote_cache_item_scoped(remote_url, auth_user, rel_path, "");
 }
 
 /// Clears the remote listing cache file.
@@ -2561,8 +2635,9 @@ where
 /// - `exclude_folders`: Normalized patterns (see [`normalize_exclude_folders`]).
 /// - `extension_filter`: Optional per-file extension filter (see [`ExtensionFilter`]);
 ///   files it rejects are dropped from the listing, so they are never transferred.
-/// - `use_cache`: Listing cache is bypassed while any filter is active, because a cached
-///   listing cannot be reconciled with filters added or removed since it was saved.
+/// - `use_cache`: Reuses and refreshes the listing cache. Entries are scoped by the active
+///   filters (see [`cache_scope`]), so a filtered action reuses only a listing built under
+///   the same filters and a changed filter forces one fresh scan.
 pub fn list_remote_recursive_with_exclusions_and_log<F>(
     client: &Client,
     remote_url: &str,
@@ -2581,18 +2656,11 @@ where
     if cancel_flag.load(Ordering::SeqCst) {
         return Err("Operation canceled by user.".to_string());
     }
-    let cache_requested = use_cache && is_cache_enabled();
-    // A cached listing cannot be reconciled with filters added or removed since it
-    // was saved, so only reuse the cache when no filter is active.
-    let filters_active =
-        !exclude_folders.is_empty() || extension_filter.is_some_and(|f| f.is_active());
-    let use_cache = use_cache && !filters_active;
-    if cache_requested && !use_cache {
-        log("Remote listing cache bypassed while folder or extension filters are active.\n");
-    }
-
+    // A cached listing only holds what survived these filters, so it is reused
+    // only under the same scope; a changed filter forces one fresh scan.
+    let scope = cache_scope(exclude_folders, extension_filter);
     if use_cache && is_cache_enabled() {
-        if let Some(cached_items) = load_remote_cache(remote_url, auth_user) {
+        if let Some(cached_items) = load_remote_cache_scoped(remote_url, auth_user, &scope) {
             log(&format!(
                 "Loaded {} item(s) from remote listing cache for {}.\n",
                 cached_items.len(),
@@ -2670,7 +2738,7 @@ where
                         child_count
                     ));
                     if use_cache && is_cache_enabled() {
-                        save_remote_cache(remote_url, auth_user, &items);
+                        save_remote_cache_scoped(remote_url, auth_user, &items, &scope);
                     }
                     return Ok(items);
                 } else {
@@ -3213,7 +3281,7 @@ where
     state.all_items.sort_by(|a, b| a.href.cmp(&b.href));
 
     if use_cache && is_cache_enabled() {
-        save_remote_cache(remote_url, auth_user, &state.all_items);
+        save_remote_cache_scoped(remote_url, auth_user, &state.all_items, &scope);
     }
 
     if !state.skipped_dirs.is_empty() {
@@ -3873,6 +3941,7 @@ fn upload_files_concurrently<F, P>(
     cancel_flag: &AtomicBool,
     concurrency: Option<usize>,
     auth_user: Option<&str>,
+    scope: &str,
     max_size: u64,
     with_checksum: bool,
     done_label: &str,
@@ -4181,12 +4250,13 @@ where
                             let _guard = cache_write_lock_ref
                                 .lock()
                                 .unwrap_or_else(|p| p.into_inner());
-                            update_remote_cache_item(
+                            update_remote_cache_item_scoped(
                                 remote_url,
                                 auth_user,
                                 rel_str,
                                 *size,
                                 mtime,
+                                scope,
                             );
                         }
                         let _ = worker_log_tx.send(format!(
@@ -4641,6 +4711,7 @@ where
                 cancel_flag,
                 None,
                 auth_user,
+                &cache_scope(exclude_folders, extension_filter),
                 max_size,
                 with_checksum,
                 "Copied",
@@ -5274,6 +5345,7 @@ where
                 cancel_flag,
                 None,
                 auth_user,
+                &cache_scope(exclude_folders, extension_filter),
                 max_size,
                 false,
                 "Synced",
@@ -5323,7 +5395,12 @@ where
                     match del_res {
                         Ok(_) => {
                             if is_cache_enabled() {
-                                remove_remote_cache_item(remote_url, auth_user, &rel);
+                                remove_remote_cache_item_scoped(
+                                    remote_url,
+                                    auth_user,
+                                    &rel,
+                                    &cache_scope(exclude_folders, extension_filter),
+                                );
                             }
                             log(&format!("Deleted remote file not in local: {}\n", rel));
                             deleted += 1;
@@ -6717,6 +6794,7 @@ mod tests {
                 &cancel,
                 None,
                 None,
+                "",
                 100,
                 false,
                 "Copied",
