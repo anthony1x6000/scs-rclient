@@ -3,12 +3,27 @@ import "./App.css";
 import images from "./images.json";
 import Snowfall from "./components/Snowfall";
 import { imageLayerOpacity } from "./backgroundOpacity";
+import {
+  BACKGROUND_HASH_PARAM,
+  BACKGROUND_STORAGE_KEY,
+  resolveBackgroundIndex,
+  stepBackgroundIndex,
+} from "./backgroundSelection";
 
 interface BackgroundWrapperProps {
   children: ReactNode;
 }
 
 const GRAIN_FILTER = `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'><filter id='noiseFilter'><feTurbulence type='fractalNoise' baseFrequency='0.49' numOctaves='5' result='noise'/><feComponentTransfer in='noise' result='sharpNoise'><feFuncR type='linear' slope='3' intercept='-1'/><feFuncG type='linear' slope='3' intercept='-1'/><feFuncB type='linear' slope='3' intercept='-1'/></feComponentTransfer><feColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.25 0'/></filter></svg>#noiseFilter")`;
+
+/** Reads the pinned background from localStorage; unavailable storage means random. */
+function readStoredBackground(): string | null {
+  try {
+    return window.localStorage.getItem(BACKGROUND_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Helper function to fetch and preload the background image as a blob
@@ -57,6 +72,52 @@ function BackgroundWrapper({ children }: BackgroundWrapperProps) {
   const [activeImageUrl, setActiveImageUrl] = useState<string>("");
   const activeImageRef = useRef<string>("");
   activeImageRef.current = activeImage;
+  const activeImageUrlRef = useRef<string>("");
+  activeImageUrlRef.current = activeImageUrl;
+
+  // A pinned background (devtools, `#bg=N` hash, or the `b` shortcut) replaces
+  // the random pick; null keeps the original random behavior.
+  const [manualIndex, setManualIndex] = useState<number | null>(() =>
+    typeof window === "undefined"
+      ? null
+      : resolveBackgroundIndex(readStoredBackground(), window.location.hash, images)
+  );
+
+  // A hash change applies live, so devtools can switch backgrounds without a reload.
+  useEffect(() => {
+    const onHashChange = () => {
+      setManualIndex(resolveBackgroundIndex(readStoredBackground(), window.location.hash, images));
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  // `b` cycles backgrounds and persists the pick; skipped while typing in a field.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key !== "b" && event.key !== "B") return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.isContentEditable || /^(input|textarea|select)$/i.test(target.tagName))
+      ) {
+        return;
+      }
+      const current = images.findIndex((img) => img.url === activeImageUrlRef.current);
+      const next = stepBackgroundIndex(current >= 0 ? current : null, images.length, event.key === "B" ? -1 : 1);
+      event.preventDefault();
+      setManualIndex(next);
+      try {
+        window.localStorage.setItem(BACKGROUND_STORAGE_KEY, String(next));
+      } catch {
+        // Storage unavailable: the selection still applies for this session.
+      }
+      window.location.hash = `${BACKGROUND_HASH_PARAM}=${next}`;
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // 1. Listen for window resize events to update current width & height
   useEffect(() => {
@@ -74,8 +135,12 @@ function BackgroundWrapper({ children }: BackgroundWrapperProps) {
   const eligibleImages = getEligibleImages(viewport.w, viewport.h);
   const eligibleKeys = eligibleImages.map(img => img.url).sort().join(",");
 
+  const manualUrl = manualIndex === null ? "" : (images[manualIndex]?.url ?? "");
+
   useEffect(() => {
-    const nextRawUrl = getRandomImageFromKeys(eligibleKeys);
+    // A pinned background bypasses both the random pick and the viewport
+    // eligibility filter; random selection keeps its original behavior.
+    const nextRawUrl = manualUrl || getRandomImageFromKeys(eligibleKeys);
     if (!nextRawUrl) return;
 
     const controller = new AbortController();
@@ -108,7 +173,7 @@ function BackgroundWrapper({ children }: BackgroundWrapperProps) {
       cancelled = true;
       controller.abort();
     };
-  }, [eligibleKeys]);
+  }, [eligibleKeys, manualUrl]);
 
 
   // 3. Clean up active blob URLs to prevent memory leaks when wrapper unmounts

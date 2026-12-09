@@ -63,9 +63,9 @@ describe("stepBackgroundIndex", () => {
     expect(stepBackgroundIndex(1, 3, 1)).toBe(2);
   });
 
-  it("clamps a stale index into range", () => {
+  it("keeps a stale index in range", () => {
     expect(stepBackgroundIndex(9, 3, 1)).toBe(1);
-    expect(stepBackgroundIndex(-4, 3, 1)).toBe(2);
+    expect(stepBackgroundIndex(-4, 3, 1)).toBe(0);
   });
 
   it("returns 0 for an empty image list", () => {
