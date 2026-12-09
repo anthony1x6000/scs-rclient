@@ -769,6 +769,18 @@ pub fn cache_scope(exclude_folders: &[String], extension_filter: Option<&Extensi
     format!("folders={}|extensions={extensions}", folders.join("\n"))
 }
 
+/// Cache map key for one collection, user, and filter scope. Each scope gets its own
+/// slot, so an unfiltered listing never evicts a filtered one. The unscoped key matches
+/// the pre-scope format, so existing cache files stay valid.
+fn scoped_cache_key(remote_url: &str, auth_user: Option<&str>, scope: &str) -> String {
+    let key = cache_key(remote_url, auth_user);
+    if scope.is_empty() {
+        key
+    } else {
+        format!("{key}#{scope}")
+    }
+}
+
 /// Default TTL for cached remote file listings (24 hours).
 pub const DEFAULT_CACHE_TTL_SECS: u64 = 86400;
 
@@ -1021,7 +1033,7 @@ pub fn load_remote_cache_scoped(
     if ambiguous_username(auth_user) {
         return None;
     }
-    let key = cache_key(remote_url, auth_user);
+    let key = scoped_cache_key(remote_url, auth_user, scope);
     let entry = cache.get(&key).filter(|entry| {
         // Key equality is necessary but not sufficient: the stored URL must
         // match the requested collection as well — scheme and host
@@ -1099,7 +1111,7 @@ pub fn save_remote_cache_scoped(
     if ambiguous_username(auth_user) {
         return;
     }
-    let key = cache_key(remote_url, auth_user);
+    let key = scoped_cache_key(remote_url, auth_user, scope);
     cache.insert(
         key,
         CachedRemoteListing {
@@ -1138,7 +1150,7 @@ pub fn update_remote_cache_item_scoped(
     if ambiguous_username(auth_user) {
         return;
     }
-    let key = cache_key(remote_url, auth_user);
+    let key = scoped_cache_key(remote_url, auth_user, scope);
     if let Some(entry) = cache.get_mut(&key) {
         // Key equality alone must never authorize a mutation: the stored
         // collection and credential are rechecked exactly as load does.
@@ -1193,7 +1205,7 @@ pub fn remove_remote_cache_item_scoped(
     if ambiguous_username(auth_user) {
         return;
     }
-    let key = cache_key(remote_url, auth_user);
+    let key = scoped_cache_key(remote_url, auth_user, scope);
     if let Some(entry) = cache.get_mut(&key) {
         // Key equality alone must never authorize a mutation: the stored
         // collection and credential are rechecked exactly as load does.
