@@ -108,13 +108,18 @@ describe("resolveExtensionFilter", () => {
     ).toBeNull();
   });
 
-  it("a cleared per-dir list still lets the other mode's list apply", () => {
+  it("a per-dir clear replaces the global lists for that folder", () => {
+    // The pre-existing rule: a per-dir answer of either kind replaces the
+    // all-dirs lists entirely, so a cleared per-dir whitelist must not fall
+    // back to an all-dirs blacklist either.
     expect(
       resolveExtensionFilter(
         "course/a",
         state({ perDirWhitelist: { "course/a": [] }, globalBlacklist: bl }),
       ),
-    ).toEqual({ mode: "blacklist", extensions: bl });
+    ).toBeNull();
+    // Within the same scope the other mode still resolves: clearing the
+    // whitelist must not disable a blacklist the user set for this folder.
     expect(
       resolveExtensionFilter(
         "course/a",
@@ -203,10 +208,15 @@ describe("resolveExtensionFilter matrix", () => {
     pb: string[] | undefined,
     gb: string[],
   ) {
-    if (pw !== undefined && pw.length > 0) return { mode: "whitelist" as const, extensions: pw };
-    if (pw === undefined && gw.length > 0) return { mode: "whitelist" as const, extensions: gw };
-    if (pb !== undefined && pb.length > 0) return { mode: "blacklist" as const, extensions: pb };
-    if (pb === undefined && gb.length > 0) return { mode: "blacklist" as const, extensions: gb };
+    // Any per-dir entry, even a clear, is the folder's own answer and replaces
+    // the all-dirs lists entirely.
+    if (pw !== undefined || pb !== undefined) {
+      if (pw !== undefined && pw.length > 0) return { mode: "whitelist" as const, extensions: pw };
+      if (pb !== undefined && pb.length > 0) return { mode: "blacklist" as const, extensions: pb };
+      return null;
+    }
+    if (gw.length > 0) return { mode: "whitelist" as const, extensions: gw };
+    if (gb.length > 0) return { mode: "blacklist" as const, extensions: gb };
     return null;
   }
 

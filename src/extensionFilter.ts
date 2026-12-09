@@ -117,15 +117,14 @@ function hasFilterFor(map: Record<string, string[]>, key: string | null): boolea
 }
 
 /**
- * Resolves the filter that governs `subdir`: a per-dir filter (either kind)
- * replaces the global one entirely, and a whitelist beats a blacklist within
- * the same scope. Null when nothing is set.
+ * Resolves the filter that governs `subdir`. A folder with its own answer of
+ * either kind replaces the global lists for that folder entirely; a whitelist
+ * beats a blacklist within the same scope. Null when nothing applies.
  *
- * An entry that is present but empty is an explicit clear: it stops the
- * all-dirs list of the same mode from applying to this folder, so clearing a
- * whitelist here really means "no whitelist here" and the next upload is
- * unfiltered. The other mode still resolves normally, so clearing a whitelist
- * never disables a blacklist the user deliberately kept.
+ * A per-dir entry that is present but empty is an explicit clear: the folder
+ * has its own answer, "no filter of that mode", so the all-dirs lists are not
+ * consulted either. Clearing a whitelist here therefore means no whitelist —
+ * never a silent fallback that keeps filtering the upload.
  *
  * Per-dir lists match exactly one folder — a list saved for `course/a` does not
  * apply to `course/a/b`; the nested folder resolves its own list or the global
@@ -142,15 +141,22 @@ export function resolveExtensionFilter(
   const dirBlacklist = key && hasFilterFor(state.perDirBlacklist, key)
     ? state.perDirBlacklist[key]
     : undefined;
-  if (dirWhitelist !== undefined) {
-    if (dirWhitelist.length > 0) return { mode: "whitelist", extensions: dirWhitelist };
-  } else if (state.globalWhitelist.length > 0) {
+
+  if (dirWhitelist !== undefined || dirBlacklist !== undefined) {
+    if (dirWhitelist !== undefined && dirWhitelist.length > 0) {
+      return { mode: "whitelist", extensions: dirWhitelist };
+    }
+    if (dirBlacklist !== undefined && dirBlacklist.length > 0) {
+      return { mode: "blacklist", extensions: dirBlacklist };
+    }
+    return null;
+  }
+  if (state.globalWhitelist.length > 0) {
     return { mode: "whitelist", extensions: state.globalWhitelist };
   }
-  if (dirBlacklist !== undefined) {
-    if (dirBlacklist.length > 0) return { mode: "blacklist", extensions: dirBlacklist };
-  } else if (state.globalBlacklist.length > 0) {
+  if (state.globalBlacklist.length > 0) {
     return { mode: "blacklist", extensions: state.globalBlacklist };
   }
   return null;
 }
+
