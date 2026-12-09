@@ -335,7 +335,7 @@ function Dropdown({ onSelect, onBulkChange, reloadKey = 0 }: DropdownProps) {
           aria-activedescendant={
             highlight >= 0 ? `scs-opt-${highlight}` : undefined
           }
-          className="text-5xl text-gray-300 cursor-text bg-transparent border-none outline-none w-full min-w-0 placeholder:text-gray-500"
+          className="text-5xl leading-[1.2] text-gray-300 cursor-text bg-transparent border-none outline-none w-full min-w-0 placeholder:text-gray-500"
         />
       ) : (
         <button
@@ -357,7 +357,7 @@ function Dropdown({ onSelect, onBulkChange, reloadKey = 0 }: DropdownProps) {
                 ? `Sync subdirectory: ${selectedItem}. Activate to change.`
                 : "Select sync subdirectory"
           }
-          className="text-5xl text-gray-300 lowercase cursor-pointer text-left truncate max-w-full"
+          className="text-5xl leading-[1.2] text-gray-300 lowercase cursor-pointer text-left truncate max-w-full"
           title={displayLabel}
         >
           {displayLabel}

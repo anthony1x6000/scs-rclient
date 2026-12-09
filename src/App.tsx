@@ -160,7 +160,7 @@ function App() {
                 <button
                   type="button"
                   onClick={() => setShowSettings(true)}
-                  className="shrink-0 px-3 py-1 text-xs border border-white/20 hover:border-white/50 focus:border-white/60 bg-transparent text-white outline-none cursor-pointer active:scale-95 transition-all duration-150 text-nowrap"
+                  className="shrink-0 px-3 py-1 text-xs border border-white/20 hover:border-white/50 focus:border-white/60 bg-black/15 text-white outline-none cursor-pointer active:scale-95 transition-all duration-150 text-nowrap"
                 >
                   Settings
                 </button>

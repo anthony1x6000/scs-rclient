@@ -760,7 +760,7 @@ function SearchReplacePanel({
               type="button"
               onClick={onClose}
               aria-label="Close search and replace"
-              className="border border-white/20 px-2 py-1 text-xs text-gray-200 hover:border-white/50"
+              className="border border-white/20 bg-black/15 px-2 py-1 text-xs text-gray-200 hover:border-white/50"
             >
               ×
             </button>
@@ -913,7 +913,7 @@ function SearchView({
         type="button"
         onClick={onSearch}
         disabled={busy || keyword.length === 0}
-        className="w-fit border border-white/30 px-3 py-1 text-xs hover:border-white/70 disabled:cursor-not-allowed disabled:opacity-40"
+        className="w-fit border border-white/30 bg-black/15 px-3 py-1 text-xs hover:border-white/70 disabled:cursor-not-allowed disabled:opacity-40"
       >
         {busy ? "Searching…" : "Search"}
       </button>
@@ -939,7 +939,7 @@ function CaseButton({
       aria-pressed={active}
       onClick={onClick}
       className={`px-2 py-1 text-[11px] ${
-        active ? "bg-white/15 text-white" : "text-gray-300 hover:bg-white/5"
+        active ? "bg-white/15 text-white" : "bg-black/15 text-gray-300 hover:bg-white/5"
       }`}
     >
       {label}
@@ -1030,7 +1030,7 @@ function ResultsView({
                   disabled={busy || confirmMass}
                   aria-label={`Delete ${current.path}`}
                   title={`Delete ${current.path} from disk`}
-                  className="shrink-0 border border-white/20 px-1.5 py-0.5 text-[10px] text-gray-300 hover:border-red-300/60 hover:text-red-200 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="shrink-0 border border-white/20 bg-black/15 px-1.5 py-0.5 text-[10px] text-gray-300 hover:border-red-300/60 hover:text-red-200 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Delete file
                 </button>
@@ -1053,7 +1053,7 @@ function ResultsView({
           <button
             type="button"
             onClick={onNewSearch}
-            className="border border-white/20 px-2 py-0.5 text-[10px] text-gray-200 hover:border-white/50"
+            className="border border-white/20 bg-black/15 px-2 py-0.5 text-[10px] text-gray-200 hover:border-white/50"
           >
             New search
           </button>
@@ -1253,7 +1253,7 @@ function EditorView({
               onClick={onDeleteFile}
               aria-label={`Delete ${editor.path}`}
               title={`Delete ${editor.path} from disk`}
-              className="shrink-0 border border-white/20 px-1.5 py-0.5 text-[10px] text-gray-300 hover:border-red-300/60 hover:text-red-200"
+              className="shrink-0 border border-white/20 bg-black/15 px-1.5 py-0.5 text-[10px] text-gray-300 hover:border-red-300/60 hover:text-red-200"
             >
               Delete file
             </button>
@@ -1417,7 +1417,7 @@ function ShortcutFooter({ items }: { items: ShortcutItem[] }) {
           disabled={item.disabled}
           onMouseDown={(event) => event.preventDefault()}
           title={`${item.keys}: ${item.label}`}
-          className="border border-white/15 px-2 py-0.5 text-[10px] text-gray-300 hover:border-white/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+          className="border border-white/15 bg-black/15 px-2 py-0.5 text-[10px] text-gray-300 hover:border-white/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
         >
           <span className="text-gray-500">{item.keys} |</span> {item.label}
         </button>
@@ -1452,7 +1452,7 @@ function ActionButton({
       onClick={onClick}
       disabled={disabled}
       autoFocus={autoFocus}
-      className={`border px-2 py-0.5 text-[11px] disabled:cursor-not-allowed disabled:opacity-40 ${tone}`}
+      className={`border bg-black/15 px-2 py-0.5 text-[11px] disabled:cursor-not-allowed disabled:opacity-40 ${tone}`}
     >
       {children}
     </button>

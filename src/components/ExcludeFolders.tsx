@@ -129,7 +129,7 @@ export function ExcludeFolders({ subdir }: ExcludeFoldersProps) {
           type="button"
           disabled={saving || !loaded}
           onClick={add}
-          className="px-2 py-1 border border-white/20 hover:border-white/50 bg-transparent text-white cursor-pointer transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
+          className="px-2 py-1 border border-white/20 hover:border-white/50 bg-black/15 text-white cursor-pointer transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
         >
           Add
         </button>
